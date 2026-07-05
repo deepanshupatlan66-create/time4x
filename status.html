@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Queue Status — Smart Virtual Queue</title>
+  <meta name="description" content="Track your real-time position in the virtual queue. Get notified when your turn is approaching." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6C63FF" />
+  <style>
+    /* ── Position Track Indicator ── */
+    .position-track {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      padding: var(--sp-2) 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .position-track::-webkit-scrollbar { display: none; }
+
+    .pos-bubble {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-heading);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      transition: all 0.4s var(--t-bounce);
+      position: relative;
+      z-index: 1;
+    }
+    .pos-bubble.done {
+      background: var(--secondary-subtle);
+      border-color: var(--secondary);
+      color: var(--secondary-dark);
+    }
+    .pos-bubble.serving {
+      background: var(--grad-secondary);
+      border-color: var(--secondary);
+      color: white;
+      box-shadow: 0 0 0 4px var(--secondary-glow);
+      transform: scale(1.15);
+    }
+    .pos-bubble.me {
+      background: var(--grad-primary);
+      border-color: var(--primary);
+      color: white;
+      box-shadow: 0 0 0 4px var(--primary-glow);
+      transform: scale(1.2);
+    }
+    .pos-bubble.waiting {
+      opacity: 0.5;
+    }
+    .pos-connector {
+      height: 2px;
+      width: 20px;
+      background: var(--border);
+      flex-shrink: 0;
+      transition: background 0.4s;
+    }
+    .pos-connector.done { background: var(--secondary); }
+
+    /* ── Confetti burst (served state) ── */
+    .confetti-burst {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9998;
+      overflow: hidden;
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 10px; height: 10px;
+      border-radius: 2px;
+      animation: confetti-fall 2.5s ease-out forwards;
+    }
+    @keyframes confetti-fall {
+      0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+
+    /* ── Share button ── */
+    .share-row {
+      display: flex;
+      gap: var(--sp-3);
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: var(--sp-4);
+    }
+  </style>
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+
+
+    .status-wrapper {
+      flex: 1;
+      padding: var(--sp-8) var(--sp-4);
+      position: relative;
+      overflow: hidden;
+    }
+    .status-wrapper::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(108,99,255,0.10) 0%, transparent 50%),
+        radial-gradient(circle at 70% 70%, rgba(0,212,170,0.08) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .status-container {
+      max-width: 560px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+    }
+
+    /* ── Main Status Card ── */
+    .main-status-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-2xl);
+      padding: var(--sp-8) var(--sp-6);
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+      position: relative;
+      overflow: hidden;
+    }
+    .main-status-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: var(--grad-duo);
+    }
+
+    /* ── Status States ── */
+    .status-waiting .queue-number  { background: var(--grad-primary); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .status-serving .queue-number  { background: var(--grad-secondary); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .status-served  .queue-number  { opacity: 0.4; }
+    .status-skipped .queue-number  { opacity: 0.4; }
+
+    .status-badge-area {
+      display: flex;
+      justify-content: center;
+      margin-bottom: var(--sp-4);
+    }
+
+    /* ── Progress Indicator ── */
+    .progress-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ── I'm Here Button (Confirmation) ── */
+    .im-here-section {
+      background: linear-gradient(135deg, rgba(0,212,170,0.08), rgba(108,99,255,0.08));
+      border: 2px solid var(--secondary);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      text-align: center;
+      animation: slide-in-up 0.4s var(--t-bounce);
+      display: none;
+    }
+    .im-here-section.visible { display: block; }
+
+    .im-here-btn {
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: var(--grad-secondary);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: var(--sp-4) auto;
+      box-shadow: var(--shadow-secondary), 0 0 0 0 rgba(0,212,170,0.4);
+      animation: ripple-pulse 2s ease-out infinite;
+      transition: transform var(--t-bounce);
+      gap: 6px;
+    }
+    .im-here-btn:hover { transform: scale(1.06); }
+    .im-here-btn:active { transform: scale(0.95); }
+    .im-here-btn .btn-icon-emoji { font-size: 2.2rem; }
+    .im-here-btn .btn-text       { font-family: var(--font-heading); font-weight: 700; font-size: 0.85rem; color: white; }
+
+    @keyframes ripple-pulse {
+      0%   { box-shadow: var(--shadow-secondary), 0 0 0 0 rgba(0,212,170,0.5); }
+      70%  { box-shadow: var(--shadow-secondary), 0 0 0 20px rgba(0,212,170,0); }
+      100% { box-shadow: var(--shadow-secondary), 0 0 0 0 rgba(0,212,170,0); }
+    }
+
+    /* ── Live Queue Preview ── */
+    .live-queue-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      box-shadow: var(--shadow-sm);
+    }
+    .live-queue-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: var(--sp-4);
+    }
+
+    /* ── Served State ── */
+    .served-card {
+      text-align: center;
+      padding: var(--sp-10);
+      display: none;
+    }
+    .served-card.visible { display: block; }
+    .served-emoji { font-size: 4rem; animation: number-pop 0.6s var(--t-bounce); }
+
+    /* ── Auto-refresh indicator ── */
+    .refresh-indicator {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+    .refresh-dot {
+      width: 6px; height: 6px;
+      background: var(--secondary);
+      border-radius: 50%;
+      animation: pulse-dot 1.5s ease-in-out infinite;
+    }
+
+    /* ── Countdown for auto-skip ── */
+    .deadline-section {
+      display: none;
+      align-items: center;
+      gap: var(--sp-4);
+      padding: var(--sp-4);
+      background: rgba(245,158,11,0.08);
+      border: 1px solid rgba(245,158,11,0.3);
+      border-radius: var(--r-md);
+    }
+    .deadline-section.visible { display: flex; }
+  </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="container">
+    <div class="navbar-inner">
+      <a href="index.html" class="logo">
+        <div class="logo-icon">🏥</div>
+        <span>Smart<span class="text-gradient">VQ</span></span>
+      </a>
+      <div class="nav-actions">
+        <div class="live-indicator">
+          <div class="live-dot"></div>
+          <span class="live-text">Live</span>
+        </div>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme"></button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<div class="status-wrapper">
+  <div class="status-container">
+
+    <!-- Loading state -->
+    <div id="loadingState" style="text-align:center;padding:var(--sp-16)">
+      <div class="spinner" style="margin:0 auto var(--sp-4)"></div>
+      <p class="text-muted">Loading your queue status…</p>
+    </div>
+
+    <!-- Not found state -->
+    <div id="notFoundState" class="hidden" style="text-align:center;padding:var(--sp-12)">
+      <div style="font-size:3rem;margin-bottom:var(--sp-4)">🔍</div>
+      <h2 class="h2" style="margin-bottom:var(--sp-3)">Token Not Found</h2>
+      <p class="text-muted" style="margin-bottom:var(--sp-6)">This queue token has expired or doesn't exist.</p>
+      <a href="index.html" class="btn btn-primary">← Back to Home</a>
+    </div>
+
+    <!-- MAIN STATUS (waiting/serving) -->
+    <div id="activeState" class="hidden">
+
+      <!-- ── Counter Banner ── -->
+      <div class="flex items-center gap-4 animate-in" id="counterBanner"
+           style="padding:var(--sp-4);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg)">
+        <div id="statusCounterIcon" style="font-size:1.8rem"></div>
+        <div>
+          <div class="h4" id="statusCounterName">—</div>
+          <div class="caption text-muted" id="statusCounterDept">—</div>
+        </div>
+      </div>
+
+      <!-- ── I'm Here Section (appears when serving) ── -->
+      <div class="im-here-section" id="imHereSection">
+        <div class="badge badge-secondary" style="margin-bottom:var(--sp-3)">
+          <span class="dot pulse"></span> Your Turn Is Now!
+        </div>
+        <h2 class="h2" style="margin-bottom:var(--sp-2)">Please Confirm Your Presence</h2>
+        <p class="body-sm text-muted" style="margin-bottom:var(--sp-4)">
+          Tap the button below to confirm you're ready. You have
+          <strong id="deadlineCountdown" style="color:var(--warning)">30s</strong> before being skipped.
+        </p>
+        <button class="im-here-btn" id="imHereBtn">
+          <span class="btn-icon-emoji">🙋</span>
+          <span class="btn-text">I'm Here!</span>
+        </button>
+      </div>
+
+      <!-- ── Main Queue Number Card ── -->
+      <div class="main-status-card animate-in animate-in-delay-1" id="mainStatusCard">
+
+        <!-- Status badge -->
+        <div class="status-badge-area" id="statusBadgeArea">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Big queue token number -->
+        <div class="queue-number-display">
+          <div class="queue-label">Your Token</div>
+          <div class="queue-number" id="myTokenDisplay">—</div>
+        </div>
+
+        <!-- Position and ETA -->
+        <div class="eta-card" style="margin-top:var(--sp-5)">
+          <div class="eta-item">
+            <span class="eta-value" id="myPosition">—</span>
+            <span class="eta-label">Position</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="myEta">—</span>
+            <span class="eta-label">Est. Wait</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="nowServingDisplay">—</span>
+            <span class="eta-label">Now Serving</span>
+          </div>
+        </div>
+
+        <!-- Auto-skip deadline warning -->
+        <div class="deadline-section" id="deadlineSection">
+          <div style="font-size:1.3rem">⚠️</div>
+          <div>
+            <div style="font-weight:700;font-size:0.9rem;color:var(--warning)">Confirm presence!</div>
+            <div class="caption text-muted">Auto-skipping in <strong id="deadlineSecs" style="color:var(--warning)">30s</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Progress Section ── -->
+      <div class="progress-section animate-in animate-in-delay-2" id="progressSection">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--sp-3)">
+          <div class="h4">Queue Progress</div>
+          <div class="caption text-muted" id="progressText">—</div>
+        </div>
+
+        <!-- Position Track Bubbles -->
+        <div class="position-track" id="positionTrack" style="margin-bottom:var(--sp-4)">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="progress-track" style="height:10px">
+          <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:var(--sp-3)">
+          <span class="caption text-muted" id="progressStart">Start</span>
+          <span class="caption text-muted">You</span>
+          <span class="caption text-muted" id="progressEnd">End</span>
+        </div>
+      </div>
+
+      <!-- ── Live Queue Preview ── -->
+      <div class="live-queue-section animate-in animate-in-delay-3">
+        <div class="live-queue-header">
+          <div class="h4">Upcoming Queue</div>
+          <div class="live-indicator">
+            <div class="live-dot"></div>
+            <span class="live-text">Live</span>
+          </div>
+        </div>
+        <div id="upcomingList" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- ── Notification Section ── -->
+      <div class="card animate-in" id="notificationCard">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-4)">
+          <div>
+            <div class="h4">🔔 Turn Notifications</div>
+            <div class="caption text-muted" style="margin-top:2px">
+              Get alerted when you're 3 spots away and when it's your turn
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="notifBtn">Enable</button>
+        </div>
+        <div id="notifStatus" class="hidden" style="margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);
+             background:var(--secondary-subtle);border-radius:var(--r-md);
+             color:var(--secondary-dark);font-weight:600;font-size:0.9rem">
+          ✅ Notifications active — we'll alert you!
+        </div>
+      </div>
+
+      <!-- ── Refresh Indicator ── -->
+      <div class="refresh-indicator">
+        <div class="refresh-dot"></div>
+        <span>Auto-refreshing every 4 seconds</span>
+      </div>
+
+    </div> <!-- /activeState -->
+
+    <!-- SERVED STATE -->
+    <div id="servedState" class="hidden">
+      <div class="main-status-card">
+        <div class="served-emoji">🎊</div>
+        <h2 class="h1 text-gradient" style="margin:var(--sp-4) 0 var(--sp-2)">You've Been Served!</h2>
+        <p class="body-sm text-muted" style="margin-bottom:var(--sp-6)">
+          Thank you for using Smart Virtual Queue. Hope the service was quick!
+        </p>
+        <div class="eta-card" style="margin-bottom:var(--sp-6)">
+          <div class="eta-item">
+            <span class="eta-value" style="color:var(--success)">✓</span>
+            <span class="eta-label">Completed</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="servedToken">—</span>
+            <span class="eta-label">Token #</span>
+          </div>
+        </div>
+        <a href="index.html" class="btn btn-duo btn-lg w-full" style="text-decoration:none">
+          🏠 Back to Home
+        </a>
+      </div>
+    </div>
+
+    <!-- SKIPPED STATE -->
+    <div id="skippedState" class="hidden">
+      <div class="main-status-card">
+        <div style="font-size:3.5rem;margin-bottom:var(--sp-4)">⏭️</div>
+        <h2 class="h1" style="margin-bottom:var(--sp-3)">You Were Skipped</h2>
+        <p class="text-muted body-sm" style="margin-bottom:var(--sp-6)">
+          You didn't confirm your presence in time. Please rejoin the queue or see the staff.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:var(--sp-3)">
+          <a id="rejoinLink" href="#" class="btn btn-primary btn-lg w-full" style="text-decoration:none">
+            🔄 Rejoin Queue
+          </a>
+          <a href="index.html" class="btn btn-outline w-full" style="text-decoration:none">
+            ← Back to Home
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+  // ── Init ──────────────────────────────────────────────
+  const tokenId   = SVQUtils.getParam('token');
+  const counterId = SVQUtils.getParam('counter') || 'opd-1';
+  let lastPosition  = -1;
+  let lastStatus    = '';
+  let notifEnabled  = false;
+  let deadlineTimer = null;
+
+  // Theme toggle
+  document.getElementById('themeToggle').addEventListener('click', () => SVQTheme.toggle());
+
+  // ── Validate token ────────────────────────────────────
+  if (!tokenId) {
+    document.getElementById('loadingState').classList.add('hidden');
+    document.getElementById('notFoundState').classList.remove('hidden');
+  } else {
+    renderStatus();
+    setInterval(renderStatus, 4000); // Poll every 4 seconds
+  }
+
+  // ── Main Render Function ──────────────────────────────
+  function renderStatus() {
+    const result = QM.getEntry(tokenId);
+    const counter = QM.getQueue(counterId);
+
+    if (!result || !counter) {
+      document.getElementById('loadingState').classList.add('hidden');
+      document.getElementById('notFoundState').classList.remove('hidden');
+      return;
+    }
+
+    document.getElementById('loadingState').classList.add('hidden');
+    document.title = `Token #${SVQUtils.formatToken(result.entry.token)} — SmartVQ`;
+
+    const { entry } = result;
+
+    // Update counter banner
+    document.getElementById('statusCounterIcon').textContent = counter.icon;
+    document.getElementById('statusCounterName').textContent = counter.name;
+    document.getElementById('statusCounterDept').textContent = counter.department;
+
+    // Route to correct state view
+    if (entry.status === 'served') {
+      showState('served');
+      document.getElementById('servedToken').textContent = SVQUtils.formatToken(entry.token);
+      return;
+    }
+
+    if (entry.status === 'skipped') {
+      showState('skipped');
+      document.getElementById('rejoinLink').href = `join.html?counter=${counterId}`;
+      return;
+    }
+
+    // Active: waiting or serving
+    showState('active');
+
+    // Update my token number
+    const tokenEl = document.getElementById('myTokenDisplay');
+    tokenEl.textContent = SVQUtils.formatToken(entry.token);
+
+    // Status badge
+    const badgeEl = document.getElementById('statusBadgeArea');
+    if (entry.status === 'serving') {
+      badgeEl.innerHTML = `
+        <span class="badge badge-secondary" style="font-size:0.95rem;padding:8px 20px">
+          <span class="dot pulse"></span> It's Your Turn!
+        </span>`;
+
+      // Show I'm Here section
+      document.getElementById('imHereSection').classList.add('visible');
+      document.getElementById('deadlineSection').classList.add('visible');
+
+      // Start countdown
+      startDeadlineCountdown(entry.deadline);
+
+      // Trigger notifications if first time serving
+      if (lastStatus !== 'serving') {
+        SVQNotifications.playBeep('now');
+        SVQToast.primary('🔔 It\'s your turn! Please confirm presence.', 8000);
+        if (notifEnabled) {
+          SVQNotifications.show('Your Turn!', `Token ${SVQUtils.formatToken(entry.token)} — Please go to ${counter.name}`);
+        }
+      }
+
+      document.getElementById('myPosition').textContent = '🎯';
+      document.getElementById('myEta').textContent      = 'NOW';
+    } else {
+      // Waiting
+      const pos = QM.getPosition(tokenId);
+      document.getElementById('imHereSection').classList.remove('visible');
+      document.getElementById('deadlineSection').classList.remove('visible');
+      clearInterval(deadlineTimer);
+
+      badgeEl.innerHTML = `
+        <span class="badge badge-primary" style="font-size:0.9rem;padding:7px 18px">
+          <span class="dot pulse"></span> Waiting in Queue
+        </span>`;
+
+      if (pos) {
+        document.getElementById('myPosition').textContent = `#${pos.position}`;
+        document.getElementById('myEta').textContent      = SVQUtils.formatWait(pos.etaMinutes || 1);
+
+        // ── 3-spots-away notification ──────────────────
+        if (pos.position === 3 && lastPosition !== 3) {
+          SVQNotifications.playBeep('ready');
+          SVQToast.warning('⚠️ Get ready! You are 3 spots away from your turn.', 6000);
+          if (notifEnabled) {
+            SVQNotifications.show('Get Ready!', 'You are 3 spots away from your turn.');
+          }
+        }
+        lastPosition = pos.position;
+
+        // Progress bar
+        const waiting  = counter.entries.filter(e => e.status === 'waiting' || e.status === 'serving').length;
+        const total    = counter.nextToken - 1;
+        const served   = total - waiting;
+        const progress = total > 0 ? Math.min(((served + (pos.position === 1 ? 0 : 0)) / total) * 100, 95) : 0;
+        document.getElementById('progressFill').style.width = `${progress}%`;
+        document.getElementById('progressText').textContent = `${served} served of ${total}`;
+        document.getElementById('progressStart').textContent = `Token 001`;
+        document.getElementById('progressEnd').textContent   = `Token ${SVQUtils.formatToken(total || 1)}`;
+      }
+    }
+
+    // Now serving
+    document.getElementById('nowServingDisplay').textContent = counter.currentServing
+      ? SVQUtils.formatToken(counter.currentServing) : '–';
+
+    lastStatus = entry.status;
+
+    // ── Upcoming queue list ───────────────────────────
+    const upcoming = QM.getWaitingEntries(counterId).slice(0, 5);
+    const listEl   = document.getElementById('upcomingList');
+    listEl.innerHTML = '';
+
+    if (upcoming.length === 0) {
+      listEl.innerHTML = '<p class="caption text-muted" style="text-align:center;padding:var(--sp-4)">Queue is empty</p>';
+    } else {
+      upcoming.forEach((e, idx) => {
+        const isMe = e.id === tokenId;
+        const item = document.createElement('div');
+        item.className = `queue-entry ${e.status === 'serving' ? 'serving' : ''} ${isMe ? '' : ''}`;
+        item.style.cssText = isMe
+          ? 'border-color:var(--primary);background:var(--primary-subtle);'
+          : '';
+        item.innerHTML = `
+          <div class="entry-token">${SVQUtils.formatToken(e.token)}</div>
+          <div class="entry-name">${e.name} ${isMe ? '<span class="badge badge-primary" style="margin-left:6px">You</span>' : ''}</div>
+          <div class="entry-status">
+            <span class="badge ${e.status === 'serving' ? 'badge-secondary' : 'badge-primary'}">
+              ${e.status === 'serving' ? '🎯 Serving' : `#${idx + 1}`}
+            </span>
+          </div>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+  }
+
+  // ── State Switcher ────────────────────────────────────
+  function showState(state) {
+    ['loading', 'notFound', 'active', 'served', 'skipped'].forEach(s => {
+      const el = document.getElementById(s + 'State');
+      if (el) el.classList.add('hidden');
+    });
+    const target = document.getElementById(state + 'State');
+    if (target) target.classList.remove('hidden');
+  }
+
+  // ── Deadline Countdown ────────────────────────────────
+  function startDeadlineCountdown(deadline) {
+    clearInterval(deadlineTimer);
+    deadlineTimer = setInterval(() => {
+      const secsLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const cdEls = document.querySelectorAll('#deadlineCountdown, #deadlineSecs');
+      cdEls.forEach(el => el.textContent = secsLeft + 's');
+
+      if (secsLeft <= 5) {
+        cdEls.forEach(el => el.style.color = 'var(--danger)');
+        SVQNotifications.playBeep('alert');
+      }
+      if (secsLeft <= 0) clearInterval(deadlineTimer);
+    }, 1000);
+  }
+
+  // ── I'm Here button ───────────────────────────────────
+  document.getElementById('imHereBtn').addEventListener('click', function() {
+    const confirmed = QM.confirmPresence(tokenId);
+    if (confirmed) {
+      SVQToast.success('✅ Presence confirmed! Please proceed to the counter.', 5000);
+      SVQNotifications.playBeep('ready');
+      this.style.background = 'var(--grad-primary)';
+      document.getElementById('imHereSection').innerHTML = `
+        <div style="text-align:center;padding:var(--sp-4)">
+          <div style="font-size:3rem;margin-bottom:var(--sp-3);animation:number-pop 0.4s var(--t-bounce)">✅</div>
+          <div class="h3 text-gradient">Presence Confirmed!</div>
+          <p class="text-muted body-sm" style="margin-top:var(--sp-2)">Please proceed to ${QM.getQueue(counterId)?.name}</p>
+        </div>`;
+    }
+  });
+
+  // ── Notifications ─────────────────────────────────────
+  document.getElementById('notifBtn').addEventListener('click', async function() {
+    const granted = await SVQNotifications.requestPermission();
+    if (granted) {
+      notifEnabled = true;
+      document.getElementById('notifStatus').classList.remove('hidden');
+      this.textContent = '✓ Enabled';
+      this.disabled = true;
+      this.style.background = 'var(--grad-secondary)';
+      SVQToast.success('Notifications enabled!', 2000);
+    } else {
+      SVQToast.warning('Enable notifications in your browser settings.', 4000);
+    }
+  });
+
+  // ── Real-time subscribe ───────────────────────────────
+  QM.subscribe((msg) => {
+    if (['next_called', 'auto_skip', 'no_show', 'queue_empty'].includes(msg.event)) {
+      renderStatus();
+    }
+  });
+
+  // ── Position Track Renderer ───────────────────────────
+  function renderPositionTrack(myToken, serving, waitingEntries) {
+    const track = document.getElementById('positionTrack');
+    if (!track) return;
+
+    // Build a window of max 9 bubbles centred on "me"
+    const MAX = 9;
+    const all = waitingEntries;           // sorted by token
+    const myIdx = all.findIndex(e => e.id === tokenId);
+
+    let start = Math.max(0, myIdx - 3);
+    let end   = Math.min(all.length, start + MAX);
+    if (end - start < MAX) start = Math.max(0, end - MAX);
+
+    const window = all.slice(start, end);
+    track.innerHTML = '';
+
+    window.forEach((entry, i) => {
+      if (i > 0) {
+        const conn = document.createElement('div');
+        conn.className = `pos-connector ${entry.status === 'serving' || (all.indexOf(entry) < myIdx) ? 'done' : ''}`;
+        track.appendChild(conn);
+      }
+
+      const bubble = document.createElement('div');
+      let cls = 'pos-bubble ';
+      if (entry.id === tokenId)         cls += 'me';
+      else if (entry.status === 'serving') cls += 'serving';
+      else if (all.indexOf(entry) < myIdx) cls += 'done';
+      else cls += 'waiting';
+
+      bubble.className = cls;
+      bubble.textContent = entry.id === tokenId ? '★' : SVQUtils.formatToken(entry.token);
+      bubble.title = entry.name + (entry.id === tokenId ? ' (You)' : '');
+      track.appendChild(bubble);
+    });
+
+    // Scroll "me" bubble into view
+    const meBubble = track.querySelector('.me');
+    if (meBubble) meBubble.scrollIntoView({ inline: 'center', behavior: 'smooth' });
+  }
+
+  // Patch renderStatus to call position track
+  const _origRenderStatus = renderStatus;
+  renderStatus = function() {
+    _origRenderStatus();
+    // Draw position track when active
+    const result = QM.getEntry(tokenId);
+    if (!result) return;
+    const { entry, counterId: cid } = result;
+    if (entry.status === 'waiting' || entry.status === 'serving') {
+      const waiting = QM.getWaitingEntries(cid);
+      renderPositionTrack(entry.token, QM.getQueue(cid)?.currentServing, waiting);
+    }
+  };
+
+  // ── Confetti Burst ────────────────────────────────────
+  function launchConfetti() {
+    const colors = ['#6C63FF','#00D4AA','#FFD700','#FF6B6B','#4ECDC4','#A8E6CF'];
+    const burst  = document.createElement('div');
+    burst.className = 'confetti-burst';
+    document.body.appendChild(burst);
+
+    for (let i = 0; i < 80; i++) {
+      const piece       = document.createElement('div');
+      piece.className   = 'confetti-piece';
+      piece.style.left  = Math.random() * 100 + 'vw';
+      piece.style.top   = '-20px';
+      piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+      piece.style.animationDelay    = (Math.random() * 1.5) + 's';
+      piece.style.animationDuration = (1.5 + Math.random() * 1.5) + 's';
+      piece.style.width  = (6 + Math.random() * 8) + 'px';
+      piece.style.height = (6 + Math.random() * 8) + 'px';
+      piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+      burst.appendChild(piece);
+    }
+
+    // Haptic feedback
+    if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
+
+    setTimeout(() => burst.remove(), 4000);
+  }
+
+  // Trigger confetti when served (once)
+  let confettiFired = false;
+  const _origShowState = showState;
+  showState = function(state) {
+    _origShowState(state);
+    if (state === 'served' && !confettiFired) {
+      confettiFired = true;
+      setTimeout(launchConfetti, 300);
+      SVQNotifications.playBeep('now');
+    }
+  };
+
+  // ── Share Token Link ──────────────────────────────────
+  // Add share button to success card if Web Share API available
+  window.addEventListener('load', () => {
+    if (navigator.share && tokenId) {
+      const shareRow = document.createElement('div');
+      shareRow.className = 'share-row';
+      shareRow.innerHTML = `
+        <button class="btn btn-outline btn-sm" id="shareTokenBtn">
+          🔗 Share My Token
+        </button>`;
+      const activeEl = document.getElementById('notificationCard');
+      if (activeEl) activeEl.parentNode.insertBefore(shareRow, activeEl.nextSibling);
+
+      document.getElementById('shareTokenBtn')?.addEventListener('click', () => {
+        navigator.share({
+          title: 'My Queue Token — SmartVQ',
+          text: `I'm in the virtual queue! Token: ${tokenId}`,
+          url:  window.location.href
+        }).catch(() => {});
+      });
+    }
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Queue Display — Smart Virtual Queue</title>
+  <meta name="description" content="Live queue display board showing current serving number and upcoming queue." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6C63FF" />
+  <style>
+    /* ── Number Change Announcement Overlay ── */
+    .announcement-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(108,99,255,0.95), rgba(0,212,170,0.95));
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      animation: announcement-in 0.3s ease-out;
+      pointer-events: none;
+    }
+    .announcement-overlay.leaving {
+      animation: announcement-out 0.5s ease-in forwards;
+    }
+    @keyframes announcement-in {
+      from { opacity: 0; transform: scale(0.92); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    @keyframes announcement-out {
+      from { opacity: 1; transform: scale(1); }
+      to   { opacity: 0; transform: scale(1.06); }
+    }
+    .announcement-label {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(1rem, 3vw, 1.8rem);
+      font-weight: 700;
+      color: rgba(255,255,255,0.8);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+    .announcement-number {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(8rem, 24vw, 20rem);
+      font-weight: 900;
+      color: white;
+      line-height: 0.85;
+      letter-spacing: -0.04em;
+      text-shadow: 0 0 80px rgba(255,255,255,0.4);
+      animation: announcement-pop 0.5s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes announcement-pop {
+      0%   { transform: scale(0.6); opacity: 0.5; }
+      60%  { transform: scale(1.1); }
+      100% { transform: scale(1);   opacity: 1; }
+    }
+    .announcement-sub {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(1.2rem, 3vw, 2rem);
+      font-weight: 600;
+      color: rgba(255,255,255,0.85);
+    }
+    .announcement-name {
+      font-size: clamp(0.9rem, 2vw, 1.4rem);
+      color: rgba(255,255,255,0.7);
+      font-weight: 500;
+    }
+
+    /* ── Counter selector chips ── */
+    .counter-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .counter-chip {
+      padding: 6px 16px;
+      background: var(--primary-subtle);
+      border: 2px solid var(--primary-border);
+      border-radius: var(--r-full);
+      font-family: var(--font-heading);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--t-fast);
+      text-decoration: none;
+    }
+    .counter-chip.active,
+    .counter-chip:hover {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+  </style>
+
+    /* ── Full-screen TV display optimized ── */
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* ── Display Header ── */
+    .disp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 40px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .disp-logo {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--font-heading);
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .disp-logo-icon {
+      width: 44px; height: 44px;
+      background: var(--grad-duo);
+      border-radius: var(--r-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      box-shadow: var(--shadow-primary);
+    }
+    .disp-counter-info {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .disp-counter-name {
+      font-family: var(--font-heading);
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+    .disp-time {
+      font-family: var(--font-heading);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      min-width: 80px;
+      text-align: right;
+    }
+
+    /* ── Main Display Body ── */
+    .disp-body {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      overflow: hidden;
+    }
+
+    /* ── LEFT: Now Serving ── */
+    .disp-now {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+      position: relative;
+      overflow: hidden;
+    }
+    .disp-now::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 40%, rgba(108,99,255,0.06) 0%, transparent 60%),
+        radial-gradient(circle at 80% 80%, rgba(0,212,170,0.05) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .now-serving-label {
+      font-family: var(--font-heading);
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .now-serving-number {
+      font-family: var(--font-heading);
+      font-weight: 900;
+      font-size: clamp(8rem, 18vw, 16rem);
+      line-height: 0.85;
+      letter-spacing: -0.04em;
+      background: var(--grad-duo);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 40px rgba(108,99,255,0.25));
+      transition: all 0.4s var(--t-bounce);
+      position: relative;
+      z-index: 1;
+    }
+    .now-serving-number.changed {
+      animation: number-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .now-serving-number.idle {
+      background: var(--grad-card);
+      filter: none;
+      opacity: 0.3;
+    }
+
+    /* Glow rings around number */
+    .glow-rings {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .glow-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid rgba(108,99,255,0.08);
+    }
+    .glow-ring:nth-child(1) { width: 300px; height: 300px; animation: float 6s ease-in-out infinite; }
+    .glow-ring:nth-child(2) { width: 450px; height: 450px; animation: float 8s ease-in-out infinite reverse; border-color: rgba(0,212,170,0.06); }
+    .glow-ring:nth-child(3) { width: 600px; height: 600px; animation: float 10s ease-in-out infinite; }
+
+    .disp-stats-row {
+      display: flex;
+      gap: 32px;
+      margin-top: 28px;
+      position: relative;
+      z-index: 1;
+    }
+    .disp-stat {
+      text-align: center;
+      padding: 12px 24px;
+      background: var(--primary-subtle);
+      border: 1px solid var(--primary-border);
+      border-radius: var(--r-full);
+    }
+    .disp-stat.teal {
+      background: var(--secondary-subtle);
+      border-color: var(--secondary-border);
+    }
+    .disp-stat-val {
+      font-family: var(--font-heading);
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--primary);
+      display: block;
+    }
+    .disp-stat.teal .disp-stat-val { color: var(--secondary-dark); }
+    .disp-stat-lbl {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+
+    /* Queue status pill */
+    .queue-status-pill {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: var(--r-full);
+      font-family: var(--font-heading);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .queue-status-pill.active   { background: rgba(16,185,129,0.12); color: #059669; border: 1px solid rgba(16,185,129,0.3); }
+    .queue-status-pill.paused   { background: rgba(245,158,11,0.12); color: #D97706; border: 1px solid rgba(245,158,11,0.3); }
+
+    /* ── RIGHT: Queue List ── */
+    .disp-list {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .disp-list-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .disp-list-title {
+      font-family: var(--font-heading);
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .disp-list-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .disp-list-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      transition: all var(--t-base);
+      animation: slide-in-up 0.3s ease-out;
+    }
+    .disp-list-item.next {
+      border-color: var(--primary);
+      background: var(--primary-subtle);
+      box-shadow: 0 0 20px rgba(108,99,255,0.15);
+    }
+    .disp-list-number {
+      font-family: var(--font-heading);
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: var(--primary);
+      min-width: 60px;
+      text-align: center;
+    }
+    .disp-list-item.next .disp-list-number { color: var(--primary); }
+    .disp-list-name  { font-family: var(--font-heading); font-size: 1rem; font-weight: 700; flex: 1; }
+    .disp-list-pos   { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      padding: 40px;
+      text-align: center;
+    }
+    .empty-state-emoji { font-size: 3rem; margin-bottom: 12px; }
+    .empty-state-text  { color: var(--text-muted); font-size: 0.95rem; font-family: var(--font-heading); }
+
+    /* ── Bottom Ticker ── */
+    .disp-ticker {
+      padding: 12px 40px;
+      background: var(--grad-duo);
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      overflow: hidden;
+    }
+    .ticker-label {
+      font-family: var(--font-heading);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: rgba(255,255,255,0.7);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .ticker-scroll {
+      font-family: var(--font-heading);
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: white;
+      white-space: nowrap;
+      animation: ticker-scroll 20s linear infinite;
+    }
+    @keyframes ticker-scroll {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    /* ── Controls overlay (for display page management) ── */
+    .display-controls {
+      position: fixed;
+      top: 80px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity var(--t-base);
+    }
+    .display-controls:hover { opacity: 1; }
+    body:hover .display-controls { opacity: 0.6; }
+
+    /* Responsive for smaller screens/tablets */
+    @media (max-width: 900px) {
+      .disp-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+      .disp-now  { border-right: none; border-bottom: 1px solid var(--border); padding: 24px; }
+      .disp-list { max-height: 35vh; }
+      .now-serving-number { font-size: clamp(5rem, 20vw, 10rem); }
+      .glow-ring { display: none; }
+    }
+    @media (max-width: 480px) {
+      .disp-header { padding: 14px 20px; }
+      .disp-stats-row { gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────── -->
+<header class="disp-header">
+  <div class="disp-logo">
+    <div class="disp-logo-icon">🏥</div>
+    <span>Smart<span class="text-gradient">VQ</span></span>
+  </div>
+
+  <div class="disp-counter-info">
+    <span id="headerCounterIcon" style="font-size:1.6rem">🏥</span>
+    <div>
+      <div class="disp-counter-name" id="headerCounterName">Loading…</div>
+      <div class="caption text-muted" id="headerCounterDept"></div>
+    </div>
+    <div class="live-indicator" style="margin-left:12px">
+      <div class="live-dot"></div>
+      <span class="live-text">Live</span>
+    </div>
+  </div>
+
+  <div class="disp-time" id="clockDisplay">00:00</div>
+</header>
+
+<!-- ── Main Body ────────────────────────────── -->
+<main class="disp-body">
+
+  <!-- LEFT: Now Serving -->
+  <section class="disp-now">
+    <div class="glow-rings">
+      <div class="glow-ring"></div>
+      <div class="glow-ring"></div>
+      <div class="glow-ring"></div>
+    </div>
+
+    <!-- Queue status pill -->
+    <div class="queue-status-pill active" id="queueStatusPill">
+      <div class="live-dot" style="width:7px;height:7px;position:relative;display:block"></div>
+      Active
+    </div>
+
+    <!-- Now Serving -->
+    <div class="now-serving-label">Now Serving</div>
+    <div class="now-serving-number idle" id="nowServingNumber">—</div>
+
+    <!-- Stats row -->
+    <div class="disp-stats-row">
+      <div class="disp-stat">
+        <span class="disp-stat-val" id="statWaiting">0</span>
+        <span class="disp-stat-lbl">Waiting</span>
+      </div>
+      <div class="disp-stat teal">
+        <span class="disp-stat-val" id="statAvgWait">—</span>
+        <span class="disp-stat-lbl">Avg Wait</span>
+      </div>
+      <div class="disp-stat">
+        <span class="disp-stat-val" id="statServed">0</span>
+        <span class="disp-stat-lbl">Served</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Queue List -->
+  <section class="disp-list">
+    <div class="disp-list-header">
+      <div class="disp-list-title">
+        <span>⏳</span>
+        <span>Upcoming Queue</span>
+      </div>
+    </div>
+    <div class="disp-list-body" id="queueListBody">
+      <div class="empty-state">
+        <div class="empty-state-emoji">🎉</div>
+        <div class="empty-state-text">Queue is empty — no waiting!</div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ── Bottom Ticker ────────────────────────── -->
+<div class="disp-ticker">
+  <span class="ticker-label">📢 Info</span>
+  <div style="flex:1;overflow:hidden;position:relative">
+    <div class="ticker-scroll" id="tickerText">
+      Please maintain social distancing &nbsp;•&nbsp;
+      Have your documents ready &nbsp;•&nbsp;
+      Listen for your token number &nbsp;•&nbsp;
+      Confirm your presence within 30 seconds of being called &nbsp;•&nbsp;
+      Thank you for your patience &nbsp;•&nbsp;
+      Please maintain social distancing &nbsp;•&nbsp;
+      Have your documents ready &nbsp;•&nbsp;
+      Listen for your token number &nbsp;•&nbsp;
+      Confirm your presence within 30 seconds of being called &nbsp;•&nbsp;
+      Thank you for your patience
+    </div>
+  </div>
+</div>
+
+<!-- Controls (visible on hover for staff) -->
+<div class="display-controls">
+  <button class="btn btn-ghost btn-sm" onclick="window.history.back()" style="opacity:0.7">← Back</button>
+  <button class="btn btn-ghost btn-sm" id="toggleThemeBtn" style="opacity:0.7">🌙 Theme</button>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+  // ── Init ──────────────────────────────────────────────
+  const counterId  = SVQUtils.getParam('counter') || 'opd-1';
+  let prevServing  = null;
+
+  // Theme
+  document.getElementById('toggleThemeBtn').addEventListener('click', () => SVQTheme.toggle());
+
+  // ── Clock ─────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clockDisplay').textContent =
+      now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ── Main Render ───────────────────────────────────────
+  function renderDisplay() {
+    const counter = QM.getQueue(counterId);
+    if (!counter) return;
+
+    // Header
+    document.getElementById('headerCounterIcon').textContent = counter.icon;
+    document.getElementById('headerCounterName').textContent = counter.name;
+    document.getElementById('headerCounterDept').textContent = counter.department;
+    document.title = `${counter.name} — Queue Display`;
+
+    const stats = QM.getStats(counterId);
+
+    // Now serving number
+    const numEl = document.getElementById('nowServingNumber');
+    if (counter.currentServing > 0) {
+      const formatted = SVQUtils.formatToken(counter.currentServing);
+      if (prevServing !== counter.currentServing) {
+        numEl.classList.remove('idle');
+        numEl.textContent = formatted;
+        numEl.classList.add('changed');
+        setTimeout(() => numEl.classList.remove('changed'), 600);
+        // Sound on new number
+        SVQNotifications.playBeep('ready');
+        prevServing = counter.currentServing;
+      }
+    } else {
+      numEl.classList.add('idle');
+      numEl.textContent = '—';
+    }
+
+    // Stats
+    document.getElementById('statWaiting').textContent = stats.waiting;
+    document.getElementById('statAvgWait').textContent = SVQUtils.formatWait(counter.avgWaitMinutes);
+    document.getElementById('statServed').textContent  = stats.served;
+
+    // Queue status pill
+    const pill = document.getElementById('queueStatusPill');
+    if (counter.status === 'paused') {
+      pill.className = 'queue-status-pill paused';
+      pill.innerHTML = '⏸️ Paused';
+    } else if (counter.status === 'active') {
+      pill.className = 'queue-status-pill active';
+      pill.innerHTML = `<div class="live-dot" style="width:7px;height:7px;position:relative;display:block"></div> Active`;
+    }
+
+    // Upcoming list (next 8 entries)
+    const waiting  = QM.getWaitingEntries(counterId);
+    const listBody = document.getElementById('queueListBody');
+    listBody.innerHTML = '';
+
+    if (waiting.length === 0) {
+      listBody.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-emoji">🎉</div>
+          <div class="empty-state-text">Queue is empty<br/>No one waiting!</div>
+        </div>`;
+    } else {
+      waiting.slice(0, 8).forEach((entry, idx) => {
+        const item = document.createElement('div');
+        item.className = `disp-list-item ${idx === 0 ? 'next' : ''}`;
+        item.innerHTML = `
+          <div class="disp-list-number">${SVQUtils.formatToken(entry.token)}</div>
+          <div style="flex:1">
+            <div class="disp-list-name">${entry.name}</div>
+            <div class="disp-list-pos">${entry.status === 'serving' ? '🎯 Now Serving' : `#${idx + 1} in line`}</div>
+          </div>
+          ${idx === 0 ? '<span style="font-size:1.2rem">➡️</span>' : ''}
+        `;
+        listBody.appendChild(item);
+      });
+
+      // Extra count if more
+      if (waiting.length > 8) {
+        const moreEl = document.createElement('div');
+        moreEl.style.cssText = 'text-align:center;padding:10px;color:var(--text-muted);font-size:0.85rem;font-family:var(--font-heading);font-weight:600';
+        moreEl.textContent = `+ ${waiting.length - 8} more in queue`;
+        listBody.appendChild(moreEl);
+      }
+    }
+  }
+
+  // ── Auto-refresh ──────────────────────────────────────
+  let lastServingNumber = null;
+
+  function renderDisplayWithAnnouncement() {
+    const counter = QM.getQueue(counterId);
+    const newServing = counter?.currentServing ?? null;
+
+    if (newServing && newServing !== lastServingNumber && lastServingNumber !== null) {
+      // New number! Show announcement overlay
+      showAnnouncement(newServing, counter?.entries?.find(e => e.token === newServing)?.name || '');
+      SVQNotifications.playBeep('now');
+    }
+    lastServingNumber = newServing;
+    renderDisplay();
+  }
+
+  renderDisplayWithAnnouncement();
+  setInterval(renderDisplayWithAnnouncement, 3000);
+
+  // ── Real-time subscribe ───────────────────────────────
+  QM.subscribe(() => renderDisplayWithAnnouncement());
+
+  // ── Announcement Overlay ──────────────────────────────
+  function showAnnouncement(tokenNumber, name) {
+    // Remove any existing overlay
+    document.querySelectorAll('.announcement-overlay').forEach(el => el.remove());
+
+    const overlay = document.createElement('div');
+    overlay.className = 'announcement-overlay';
+    overlay.innerHTML = `
+      <div class="announcement-label">🔔 Now Calling</div>
+      <div class="announcement-number">${SVQUtils.formatToken(tokenNumber)}</div>
+      <div class="announcement-sub">Please proceed to the counter</div>
+      ${name ? `<div class="announcement-name">👤 ${name}</div>` : ''}
+    `;
+    document.body.appendChild(overlay);
+
+    // Auto-dismiss after 3 seconds
+    setTimeout(() => {
+      overlay.classList.add('leaving');
+      overlay.addEventListener('animationend', () => overlay.remove(), { once: true });
+    }, 3000);
+  }
+
+  // ── Counter Switcher in header ────────────────────────
+  // Inject counter chip bar into display header
+  const dispHeader = document.querySelector('.disp-header');
+  if (dispHeader) {
+    const queues = QM.getQueues();
+    const chipBar = document.createElement('div');
+    chipBar.className = 'counter-chips';
+    Object.entries(queues).forEach(([id, counter]) => {
+      const chip = document.createElement('a');
+      chip.className = 'counter-chip' + (id === counterId ? ' active' : '');
+      chip.textContent = counter.icon + ' ' + counter.name.replace(' Counter','').replace(' Station','');
+      chip.href = `display.html?counter=${id}`;
+      chip.title = counter.name;
+      chipBar.appendChild(chip);
+    });
+    dispHeader.appendChild(chipBar);
+  }
+
+  // ── Keyboard shortcuts ────────────────────────────────
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+    // 1/2/3 keys switch counters
+    const counterIds = ['opd-1', 'admin-1', 'print-1'];
+    const idx = parseInt(e.key) - 1;
+    if (idx >= 0 && idx < counterIds.length) {
+      window.location.href = `display.html?counter=${counterIds[idx]}`;
+    }
+  });
+
+  // ── Full-screen tip ───────────────────────────────────
+  document.body.addEventListener('dblclick', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+</script>
+
+</body>
+</html>

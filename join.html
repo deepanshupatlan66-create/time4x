@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join Queue — Smart Virtual Queue</title>
+  <meta name="description" content="Join the virtual queue instantly. Enter your name and get a queue token — no app install needed." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+
+    .join-wrapper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--sp-6);
+      position: relative;
+      overflow: hidden;
+    }
+    .join-wrapper::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 25% 40%, rgba(108,99,255,0.12) 0%, transparent 50%),
+        radial-gradient(circle at 75% 60%, rgba(0,212,170,0.10) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .join-card {
+      width: 100%;
+      max-width: 480px;
+      padding: var(--sp-8) var(--sp-10);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-2xl);
+      box-shadow: var(--shadow-xl);
+      position: relative;
+      z-index: 1;
+      animation: slide-in-up 0.5s var(--t-bounce);
+    }
+    .join-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: var(--grad-duo);
+      border-radius: var(--r-2xl) var(--r-2xl) 0 0;
+    }
+
+    .counter-header {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      padding: var(--sp-5);
+      background: var(--grad-card);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      margin-bottom: var(--sp-6);
+    }
+    .counter-icon-big {
+      width: 56px; height: 56px;
+      background: var(--grad-duo);
+      border-radius: var(--r-lg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      box-shadow: var(--shadow-primary);
+      flex-shrink: 0;
+    }
+
+    /* ── Success/Token State ── */
+    #successState { display: none; }
+    #successState.visible { display: block; }
+
+    .token-display {
+      text-align: center;
+      padding: var(--sp-8);
+      background: var(--surface);
+      border-radius: var(--r-2xl);
+    }
+
+    .token-number-big {
+      font-family: var(--font-heading);
+      font-size: clamp(5rem, 18vw, 9rem);
+      font-weight: 900;
+      line-height: 0.9;
+      letter-spacing: -0.04em;
+      background: var(--grad-duo);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 30px rgba(108,99,255,0.3));
+      animation: number-pop 0.6s var(--t-bounce);
+      display: block;
+      margin: var(--sp-4) 0;
+    }
+
+    .eta-card {
+      display: flex;
+      gap: var(--sp-5);
+      padding: var(--sp-5);
+      background: var(--bg-secondary);
+      border-radius: var(--r-lg);
+      margin: var(--sp-5) 0;
+    }
+    .eta-item {
+      flex: 1;
+      text-align: center;
+    }
+    .eta-value {
+      font-family: var(--font-heading);
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--primary);
+      display: block;
+    }
+    .eta-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .notification-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--sp-4) var(--sp-5);
+      background: var(--primary-subtle);
+      border: 1px solid var(--primary-border);
+      border-radius: var(--r-md);
+      margin-top: var(--sp-4);
+    }
+
+    @media (max-width: 480px) {
+      .join-card { padding: var(--sp-6); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="container">
+    <div class="navbar-inner">
+      <a href="index.html" class="logo">
+        <div class="logo-icon">🏥</div>
+        <span>Smart<span class="text-gradient">VQ</span></span>
+      </a>
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme"></button>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Join Form ─────────────────────────────── -->
+<div class="join-wrapper">
+  <div class="join-card">
+
+    <!-- Counter Header (populated by JS) -->
+    <div class="counter-header" id="counterHeader">
+      <div class="counter-icon-big" id="counterIcon">🏥</div>
+      <div>
+        <div class="h4" id="counterName">Loading...</div>
+        <div class="body-sm text-muted" id="counterDept"></div>
+        <div style="margin-top:6px" id="counterStatus"></div>
+      </div>
+    </div>
+
+    <!-- FORM STATE -->
+    <div id="formState">
+      <h1 class="h2" style="margin-bottom:var(--sp-2)">Join the Queue</h1>
+      <p class="body-sm text-muted" style="margin-bottom:var(--sp-6)">
+        Enter your first name to get a queue token instantly. No account needed.
+      </p>
+
+      <form id="joinForm" novalidate>
+        <div class="form-group" style="margin-bottom:var(--sp-5)">
+          <label class="form-label" for="nameInput">Your First Name</label>
+          <input
+            type="text"
+            id="nameInput"
+            class="form-input input-lg"
+            placeholder="e.g. Aarav, Priya, John…"
+            maxlength="30"
+            autocomplete="given-name"
+            required
+          />
+          <div id="nameError" style="color:var(--danger);font-size:0.85rem;margin-top:4px;display:none">
+            Please enter your name to continue.
+          </div>
+        </div>
+
+        <!-- Queue info preview -->
+        <div class="eta-card" id="queuePreview">
+          <div class="eta-item">
+            <span class="eta-value" id="previewWaiting">—</span>
+            <span class="eta-label">Waiting</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="previewEta">—</span>
+            <span class="eta-label">Est. Wait</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="previewServing">—</span>
+            <span class="eta-label">Now Serving</span>
+          </div>
+        </div>
+
+        <!-- Privacy note -->
+        <div style="display:flex;gap:var(--sp-3);align-items:flex-start;margin-bottom:var(--sp-6);
+             padding:var(--sp-4);background:var(--secondary-subtle);border-radius:var(--r-md);
+             border:1px solid var(--secondary-border)">
+          <span style="font-size:1.1rem">🛡️</span>
+          <p class="caption text-muted">
+            Only your first name is stored temporarily. No personal data collected.
+            Your session is auto-cleared once served.
+          </p>
+        </div>
+
+        <button type="submit" class="btn btn-duo btn-lg w-full" id="joinBtn">
+          <span id="joinBtnText">🎫 Get My Token</span>
+          <span id="joinBtnLoader" class="hidden">
+            <span class="spinner" style="width:20px;height:20px;border-width:2px;border-top-color:white"></span>
+          </span>
+        </button>
+      </form>
+
+      <!-- Paused state -->
+      <div id="pausedWarning" class="hidden"
+           style="margin-top:var(--sp-4);padding:var(--sp-4);background:rgba(245,158,11,0.1);
+                  border:1px solid rgba(245,158,11,0.3);border-radius:var(--r-md);text-align:center;color:var(--warning)">
+        ⏸️ This queue is currently <strong>paused</strong>. Please check back in a moment.
+      </div>
+    </div>
+
+    <!-- SUCCESS STATE (after joining) -->
+    <div id="successState">
+      <div class="token-display">
+        <!-- Checkmark animation -->
+        <div style="width:64px;height:64px;background:var(--secondary-subtle);border-radius:50%;
+             display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:2rem;
+             animation:number-pop 0.5s var(--t-bounce)">✅</div>
+
+        <div class="label text-muted" style="margin-top:var(--sp-4)">Your Queue Token</div>
+
+        <span class="token-number-big" id="tokenNumber">001</span>
+
+        <div id="successName" class="h4" style="margin-bottom:var(--sp-5)">
+          You're in the queue! 🎉
+        </div>
+
+        <!-- ETA info -->
+        <div class="eta-card">
+          <div class="eta-item">
+            <span class="eta-value" id="tokenPosition">—</span>
+            <span class="eta-label">Position</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="tokenEta">—</span>
+            <span class="eta-label">Est. Wait</span>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div class="eta-item">
+            <span class="eta-value" id="tokenServing">—</span>
+            <span class="eta-label">Now Serving</span>
+          </div>
+        </div>
+
+        <!-- Notification opt-in -->
+        <div class="notification-opt" id="notifOpt">
+          <div style="text-align:left">
+            <div style="font-weight:700;font-size:0.95rem">🔔 Enable Notifications</div>
+            <div class="caption text-muted">Get alerted when your turn approaches</div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="enableNotifBtn">Enable</button>
+        </div>
+
+        <!-- Actions -->
+        <div style="display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-6)">
+          <a id="statusLink" href="#" class="btn btn-duo btn-lg w-full" style="text-decoration:none">
+            📊 Track My Status
+          </a>
+          <a href="index.html" class="btn btn-ghost w-full" style="text-decoration:none">
+            ← Back to Home
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+  // ── Init ──────────────────────────────────────────────
+  const counterId = SVQUtils.getParam('counter') || 'opd-1';
+  let counter     = QM.getQueue(counterId);
+
+  // Theme toggle
+  document.getElementById('themeToggle').addEventListener('click', () => SVQTheme.toggle());
+
+  // ── Render Counter Header ─────────────────────────────
+  function renderCounterHeader() {
+    counter = QM.getQueue(counterId);
+    if (!counter) {
+      document.getElementById('counterName').textContent = 'Counter not found';
+      return;
+    }
+    document.getElementById('counterIcon').textContent   = counter.icon;
+    document.getElementById('counterName').textContent   = counter.name;
+    document.getElementById('counterDept').textContent   = counter.department;
+    document.title = `Join ${counter.name} — SmartVQ`;
+
+    const stats = QM.getStats(counterId);
+    const statusEl = document.getElementById('counterStatus');
+    statusEl.innerHTML = `
+      <span class="badge ${counter.status === 'active' ? 'badge-success' : 'badge-warning'}">
+        <span class="dot ${counter.status === 'active' ? 'pulse' : ''}"></span>
+        ${counter.status === 'active' ? 'Active' : 'Paused'}
+      </span>
+    `;
+
+    // Queue preview
+    document.getElementById('previewWaiting').textContent = stats.waiting;
+    document.getElementById('previewEta').textContent     = SVQUtils.formatWait(counter.avgWaitMinutes * stats.waiting);
+    document.getElementById('previewServing').textContent = counter.currentServing || '–';
+
+    // Show paused warning
+    const pausedEl = document.getElementById('pausedWarning');
+    const joinBtn  = document.getElementById('joinBtn');
+    if (counter.status === 'paused') {
+      pausedEl.classList.remove('hidden');
+      joinBtn.disabled = true;
+    } else {
+      pausedEl.classList.add('hidden');
+      joinBtn.disabled = false;
+    }
+  }
+
+  renderCounterHeader();
+  setInterval(renderCounterHeader, 4000);
+
+  // ── Form Submit ───────────────────────────────────────
+  document.getElementById('joinForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const nameInput = document.getElementById('nameInput');
+    const name      = nameInput.value.trim();
+    const nameError = document.getElementById('nameError');
+
+    if (!name || name.length < 1) {
+      nameError.style.display = 'block';
+      nameInput.focus();
+      nameInput.style.borderColor = 'var(--danger)';
+      return;
+    }
+    nameError.style.display = 'none';
+    nameInput.style.borderColor = '';
+
+    // Show loading state
+    const btn = document.getElementById('joinBtn');
+    document.getElementById('joinBtnText').classList.add('hidden');
+    document.getElementById('joinBtnLoader').classList.remove('hidden');
+    btn.disabled = true;
+
+    // Simulate brief processing delay (UX feel)
+    await new Promise(r => setTimeout(r, 700));
+
+    // Join the queue
+    const result = QM.joinQueue(counterId, name);
+
+    if (!result) {
+      SVQToast.danger('Failed to join queue. Queue may be paused or closed.');
+      document.getElementById('joinBtnText').classList.remove('hidden');
+      document.getElementById('joinBtnLoader').classList.add('hidden');
+      btn.disabled = false;
+      return;
+    }
+
+    // ── Show success state ─────────────────────────────
+    document.getElementById('formState').style.display = 'none';
+    const successEl = document.getElementById('successState');
+    successEl.style.display = 'block';
+    successEl.classList.add('visible');
+
+    // Populate success data
+    document.getElementById('tokenNumber').textContent  = SVQUtils.formatToken(result.entry.token);
+    document.getElementById('successName').textContent  = `You're in the queue, ${result.entry.name}! 🎉`;
+    document.getElementById('tokenPosition').textContent= `#${result.position}`;
+    document.getElementById('tokenEta').textContent     = SVQUtils.formatWait(result.etaMinutes);
+    document.getElementById('tokenServing').textContent = counter.currentServing || '–';
+
+    // Status link
+    document.getElementById('statusLink').href = `status.html?token=${result.entry.id}&counter=${counterId}`;
+
+    // Sound
+    SVQNotifications.playBeep('ready');
+    SVQToast.success(`Token #${SVQUtils.formatToken(result.entry.token)} assigned! 🎫`, 4000);
+
+    // Scroll to success
+    successEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Name input — clear error on type
+  document.getElementById('nameInput').addEventListener('input', function() {
+    document.getElementById('nameError').style.display = 'none';
+    this.style.borderColor = '';
+  });
+
+  // Enter key on name input
+  document.getElementById('nameInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('joinForm').requestSubmit();
+  });
+
+  // ── Enable Notifications ──────────────────────────────
+  document.getElementById('enableNotifBtn').addEventListener('click', async function() {
+    const granted = await SVQNotifications.requestPermission();
+    const notifOpt = document.getElementById('notifOpt');
+    if (granted) {
+      notifOpt.style.background = 'var(--secondary-subtle)';
+      notifOpt.style.borderColor = 'var(--secondary-border)';
+      notifOpt.innerHTML = `
+        <div style="text-align:center;width:100%">
+          <span style="color:var(--secondary-dark);font-weight:700">✅ Notifications Enabled!</span>
+          <div class="caption text-muted">You'll be alerted when your turn approaches.</div>
+        </div>`;
+      SVQToast.success('Notifications enabled!', 2500);
+    } else {
+      SVQToast.warning('Notification permission denied. Please enable in browser settings.', 4000);
+    }
+  });
+
+  // ── Auto-redirect if already in a queue ───────────────
+  const session = QM.getMySession();
+  if (session && session.counterId === counterId) {
+    const res = QM.getEntry(session.entryId);
+    if (res && (res.entry.status === 'waiting' || res.entry.status === 'serving')) {
+      // Already in queue — offer to redirect to status
+      SVQToast.info('You are already in this queue! <a href="status.html?token=' + session.entryId + '&counter=' + counterId + '" style="color:var(--primary);font-weight:700">View Status</a>', 8000);
+    }
+  }
+</script>
+</body>
+</html>

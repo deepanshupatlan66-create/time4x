@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — Smart Virtual Queue</title>
+  <meta name="description" content="Admin panel for managing virtual queues — call next, mark no-shows, view live stats." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6C63FF" />
+  <!-- QR Code Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <style>
+    body { margin: 0; min-height: 100vh; }
+
+    /* ── Login Page ── */
+    .login-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--sp-6);
+      position: relative;
+      overflow: hidden;
+    }
+    .login-wrapper::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 60%, rgba(108,99,255,0.15) 0%, transparent 55%),
+        radial-gradient(circle at 80% 30%, rgba(0,212,170,0.12) 0%, transparent 55%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      padding: var(--sp-10) var(--sp-8);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-2xl);
+      box-shadow: var(--shadow-xl);
+      position: relative;
+      z-index: 1;
+      animation: slide-in-up 0.5s var(--t-bounce);
+    }
+    .login-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: var(--grad-duo);
+      border-radius: var(--r-2xl) var(--r-2xl) 0 0;
+    }
+
+    /* ── Dashboard Layout ── */
+    #dashboardApp {
+      display: none;
+      min-height: 100vh;
+      flex-direction: column;
+    }
+    #dashboardApp.visible { display: flex; }
+
+    .dash-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── Sidebar ── */
+    .dash-sidebar {
+      width: 260px;
+      min-width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .sidebar-header {
+      padding: var(--sp-6);
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      font-family: var(--font-heading);
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: var(--text-primary);
+      margin-bottom: var(--sp-3);
+    }
+    .sidebar-logo-icon {
+      width: 36px; height: 36px;
+      background: var(--grad-duo);
+      border-radius: var(--r-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+    }
+    .sidebar-nav {
+      padding: var(--sp-4);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+    }
+    .sidebar-section-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: var(--sp-2) var(--sp-2);
+      margin-top: var(--sp-4);
+    }
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: 10px 14px;
+      border-radius: var(--r-md);
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--t-fast);
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+      text-decoration: none;
+    }
+    .sidebar-item:hover  { background: var(--overlay); color: var(--text-primary); }
+    .sidebar-item.active { background: var(--primary-subtle); color: var(--primary); }
+    .sidebar-item .si-icon { font-size: 1rem; }
+    .sidebar-item .si-badge {
+      margin-left: auto;
+      background: var(--primary);
+      color: white;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--r-full);
+      min-width: 20px;
+      text-align: center;
+    }
+    .sidebar-item .si-badge.warning { background: var(--warning); }
+
+    .sidebar-footer {
+      padding: var(--sp-4) var(--sp-4);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    /* ── Main Content ── */
+    .dash-main {
+      flex: 1;
+      overflow-y: auto;
+      padding: var(--sp-8);
+      background: var(--bg);
+    }
+
+    /* ── Section Headers ── */
+    .dash-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: var(--sp-6);
+      flex-wrap: wrap;
+      gap: var(--sp-4);
+    }
+
+    /* ── Stats Overview ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: var(--sp-4);
+      margin-bottom: var(--sp-8);
+    }
+
+    /* ── Counter Management Cards ── */
+    .counter-mgmt-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-xl);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      transition: box-shadow var(--t-base);
+      margin-bottom: var(--sp-6);
+    }
+    .counter-mgmt-card:hover { box-shadow: var(--shadow-md); }
+
+    .counter-mgmt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--sp-5) var(--sp-6);
+      border-bottom: 1px solid var(--border);
+      background: var(--grad-card);
+    }
+    .counter-mgmt-title {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+    .counter-mgmt-icon {
+      width: 44px; height: 44px;
+      background: var(--grad-duo);
+      border-radius: var(--r-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+    }
+    .counter-mgmt-info h3 {
+      font-family: var(--font-heading);
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .counter-mgmt-body {
+      padding: var(--sp-6);
+    }
+
+    /* Controls row */
+    .ctrl-row {
+      display: flex;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+      margin-bottom: var(--sp-5);
+    }
+
+    /* Queue entry list in admin */
+    .admin-queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .admin-entry {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: 10px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      font-size: 0.9rem;
+      transition: all var(--t-fast);
+    }
+    .admin-entry.serving {
+      background: var(--secondary-subtle);
+      border-color: var(--secondary);
+    }
+    .admin-entry.served  { opacity: 0.5; }
+    .admin-entry.skipped { opacity: 0.45; text-decoration: line-through; }
+
+    .admin-token {
+      font-family: var(--font-heading);
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--primary);
+      min-width: 48px;
+    }
+    .admin-entry.serving .admin-token { color: var(--secondary-dark); }
+    .admin-name  { flex: 1; font-weight: 600; }
+    .admin-time  { font-size: 0.78rem; color: var(--text-muted); }
+    .admin-entry-status { flex-shrink: 0; }
+
+    /* ── Live QR section ── */
+    .qr-mgmt-section {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-6);
+      padding: var(--sp-5);
+      background: var(--bg);
+      border-radius: var(--r-lg);
+      border: 1px solid var(--border);
+      margin-bottom: var(--sp-5);
+      flex-wrap: wrap;
+    }
+
+    /* ── Tabs ── */
+    .tab-bar {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--bg-secondary);
+      border-radius: var(--r-md);
+      margin-bottom: var(--sp-6);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 8px 16px;
+      border: none;
+      background: transparent;
+      border-radius: calc(var(--r-md) - 4px);
+      font-family: var(--font-heading);
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all var(--t-fast);
+    }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .dash-sidebar { display: none; }
+      .dash-main    { padding: var(--sp-5); }
+    }
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .ctrl-row   { gap: var(--sp-2); }
+      .ctrl-row .btn { font-size: 0.85rem; padding: 10px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════
+     LOGIN PAGE
+══════════════════════════════ -->
+<div id="loginApp">
+  <div class="login-wrapper">
+    <div class="login-card">
+      <!-- Logo -->
+      <div style="text-align:center;margin-bottom:var(--sp-8)">
+        <div style="width:72px;height:72px;background:var(--grad-duo);border-radius:var(--r-xl);
+             display:flex;align-items:center;justify-content:center;font-size:2rem;
+             margin:0 auto var(--sp-4);box-shadow:var(--shadow-primary)">🔐</div>
+        <h1 class="h2" style="margin-bottom:var(--sp-2)">Admin Login</h1>
+        <p class="body-sm text-muted">Sign in to manage queues and view live stats</p>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" novalidate>
+        <div class="form-group" style="margin-bottom:var(--sp-5)">
+          <label class="form-label" for="adminEmail">Email (demo: admin@svq.com)</label>
+          <input
+            type="email"
+            id="adminEmail"
+            class="form-input"
+            value="admin@svq.com"
+            placeholder="admin@svq.com"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="form-group" style="margin-bottom:var(--sp-6)">
+          <label class="form-label" for="adminPassword">Password</label>
+          <div style="position:relative">
+            <input
+              type="password"
+              id="adminPassword"
+              class="form-input"
+              placeholder="Enter password (demo: admin123)"
+              autocomplete="current-password"
+            />
+            <button type="button" id="togglePass"
+                    style="position:absolute;right:14px;top:50%;transform:translateY(-50%);
+                           background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.1rem">
+              👁️
+            </button>
+          </div>
+          <div id="loginError" class="hidden"
+               style="color:var(--danger);font-size:0.85rem;margin-top:4px;font-weight:500">
+            Incorrect password. Try: admin123
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-duo btn-lg w-full" id="loginBtn">
+          <span id="loginBtnText">🔑 Sign In</span>
+          <span id="loginBtnLoader" class="hidden">
+            <span class="spinner" style="width:20px;height:20px;border-width:2px;border-top-color:white"></span>
+          </span>
+        </button>
+      </form>
+
+      <!-- Demo note -->
+      <div style="margin-top:var(--sp-6);padding:var(--sp-4);background:var(--primary-subtle);
+           border-radius:var(--r-md);border:1px solid var(--primary-border);text-align:center">
+        <div class="caption text-muted">Demo credentials</div>
+        <div style="font-family:var(--font-heading);font-weight:700;margin-top:4px">
+          Password: <code style="color:var(--primary)">admin123</code>
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-top:var(--sp-4)">
+        <a href="index.html" class="btn btn-ghost btn-sm">← Back to Home</a>
+        <button class="theme-toggle" id="loginThemeToggle"
+                style="margin-left:var(--sp-3);vertical-align:middle"
+                aria-label="Toggle theme"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════
+     DASHBOARD APP
+══════════════════════════════ -->
+<div id="dashboardApp">
+
+  <!-- Dashboard Navbar -->
+  <nav class="navbar" style="position:sticky;top:0;z-index:50">
+    <div style="padding:0 var(--sp-6);display:flex;align-items:center;justify-content:space-between;max-width:100%">
+      <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">🏥</div>
+        <span>Smart<span class="text-gradient">VQ</span> Admin</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:var(--sp-4)">
+        <div class="live-indicator">
+          <div class="live-dot"></div>
+          <span class="live-text">Live Dashboard</span>
+        </div>
+        <a href="index.html" class="btn btn-ghost btn-sm">🏠 Home</a>
+        <button class="btn btn-ghost btn-sm" id="dashThemeToggle">🌙</button>
+        <button class="btn btn-outline btn-sm" id="logoutBtn">Sign Out</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="dash-layout">
+
+    <!-- ── Sidebar ── -->
+    <aside class="dash-sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-logo">
+          <div class="sidebar-logo-icon">🏥</div>
+          <span>SmartVQ</span>
+        </div>
+        <div class="badge badge-success">
+          <span class="dot pulse"></span> Admin Mode
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="sidebar-section-label">Dashboard</div>
+        <button class="sidebar-item active" data-view="overview">
+          <span class="si-icon">📊</span> Overview
+        </button>
+
+        <div class="sidebar-section-label">Queues</div>
+        <button class="sidebar-item" data-view="queue-opd-1">
+          <span class="si-icon">🏥</span>
+          OPD Counter
+          <span class="si-badge" id="sb-badge-opd-1">0</span>
+        </button>
+        <button class="sidebar-item" data-view="queue-admin-1">
+          <span class="si-icon">🏢</span>
+          Admin Counter
+          <span class="si-badge" id="sb-badge-admin-1">0</span>
+        </button>
+        <button class="sidebar-item" data-view="queue-print-1">
+          <span class="si-icon">🖨️</span>
+          Print Station
+          <span class="si-badge" id="sb-badge-print-1">0</span>
+        </button>
+
+        <a class="sidebar-item" href="display.html?counter=opd-1" target="_blank">
+          <span class="si-icon">📺</span> Public Display
+        </a>
+        <a class="sidebar-item" href="index.html" target="_blank">
+          <span class="si-icon">🏠</span> Main Page
+        </a>
+        <a class="sidebar-item" href="poster.html" target="_blank">
+          <span class="si-icon">🖨️</span> QR Posters
+        </a>
+
+        <div class="sidebar-section-label">Tools</div>
+        <button class="sidebar-item" data-view="analytics">
+          <span class="si-icon">📈</span> Analytics
+        </button>
+        <button class="sidebar-item" data-view="simulate">
+          <span class="si-icon">🎮</span> Demo Simulator
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div style="width:32px;height:32px;background:var(--grad-duo);border-radius:50%;
+             display:flex;align-items:center;justify-content:center;font-size:0.9rem">👤</div>
+        <div>
+          <div style="font-weight:700;font-size:0.85rem">Admin</div>
+          <div class="caption text-muted">admin@svq.com</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── Main Content ── -->
+    <main class="dash-main" id="dashMain">
+
+      <!-- ═══ OVERVIEW VIEW ═══ -->
+      <div id="view-overview">
+        <div class="dash-section-header">
+          <div>
+            <h1 class="h2">Dashboard Overview</h1>
+            <p class="body-sm text-muted">Live queue stats across all counters</p>
+          </div>
+          <div style="display:flex;gap:var(--sp-3)">
+            <button class="btn btn-outline btn-sm" id="refreshAllBtn">🔄 Refresh</button>
+            <button class="btn btn-secondary btn-sm" id="quickSimBtn">🎮 Quick Demo</button>
+          </div>
+        </div>
+
+        <!-- Global Stats -->
+        <div class="stats-grid" id="globalStatsGrid">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- All Counters Summary -->
+        <h3 class="h3" style="margin-bottom:var(--sp-4)">All Counters</h3>
+        <div id="allCountersSummary" style="display:flex;flex-direction:column;gap:var(--sp-4)">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- ═══ QUEUE VIEWS (one per counter) ═══ -->
+      <div id="view-queue-opd-1"   class="hidden"></div>
+      <div id="view-queue-admin-1" class="hidden"></div>
+      <div id="view-queue-print-1" class="hidden"></div>
+
+      <!-- ═══ ANALYTICS VIEW ═══ -->
+      <div id="view-analytics" class="hidden">
+        <div class="dash-section-header">
+          <div>
+            <h1 class="h2">📊 Queue Analytics</h1>
+            <p class="body-sm text-muted">Visual breakdown of queue performance</p>
+          </div>
+          <div style="display:flex;gap:var(--sp-3)">
+            <select id="analyticsCounter" class="form-input" style="width:auto;padding:8px 16px"
+                    onchange="renderAnalyticsView()">
+              <option value="opd-1">🏥 OPD Counter</option>
+              <option value="admin-1">🏢 Admin Counter</option>
+              <option value="print-1">🖨️ Print Station</option>
+            </select>
+          </div>
+        </div>
+        <div id="analyticsContent"></div>
+      </div>
+
+      <!-- ═══ SIMULATOR VIEW ═══ -->
+      <div id="view-simulate" class="hidden">
+        <div class="dash-section-header">
+          <div>
+            <h1 class="h2">🎮 Demo Simulator</h1>
+            <p class="body-sm text-muted">Auto-populate queues and simulate real-world traffic</p>
+          </div>
+        </div>
+
+        <!-- Simulator Card -->
+        <div class="card" style="max-width:600px;margin-bottom:var(--sp-6)">
+          <div style="display:flex;align-items:center;gap:var(--sp-4);margin-bottom:var(--sp-5)">
+            <div style="width:56px;height:56px;background:var(--grad-duo);border-radius:var(--r-lg);
+                 display:flex;align-items:center;justify-content:center;font-size:1.6rem;flex-shrink:0">
+              🎮
+            </div>
+            <div>
+              <div class="h3">Queue Simulation Engine</div>
+              <div class="body-sm text-muted">Simulates realistic patient/visitor traffic across all counters</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:var(--sp-4);margin-bottom:var(--sp-5)">
+            <div style="display:flex;justify-content:space-between;align-items:center;
+                 padding:var(--sp-4);background:var(--bg);border-radius:var(--r-md)">
+              <div>
+                <div style="font-weight:700">Auto-Join Rate</div>
+                <div class="caption text-muted">New person every ~5 seconds</div>
+              </div>
+              <div class="badge badge-primary">~5s interval</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;
+                 padding:var(--sp-4);background:var(--bg);border-radius:var(--r-md)">
+              <div>
+                <div style="font-weight:700">Auto-Serve Rate</div>
+                <div class="caption text-muted">Calls next person every ~8 seconds</div>
+              </div>
+              <div class="badge badge-secondary">~8s interval</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;
+                 padding:var(--sp-4);background:var(--bg);border-radius:var(--r-md)">
+              <div>
+                <div style="font-weight:700">No-Show Rate</div>
+                <div class="caption text-muted">~30% chance of marking no-show</div>
+              </div>
+              <div class="badge badge-warning">~30%</div>
+            </div>
+          </div>
+
+          <!-- Simulator controls -->
+          <div style="display:flex;gap:var(--sp-4);flex-wrap:wrap">
+            <button class="btn btn-duo" id="startSimBtn">▶ Start Simulation</button>
+            <button class="btn btn-danger btn-sm" id="stopSimBtn" disabled>⏹ Stop</button>
+            <button class="btn btn-outline btn-sm" id="resetSimBtn">🔄 Reset All Queues</button>
+          </div>
+
+          <!-- Sim status -->
+          <div id="simStatus" class="hidden"
+               style="margin-top:var(--sp-4);padding:var(--sp-4);background:var(--secondary-subtle);
+               border:1px solid var(--secondary-border);border-radius:var(--r-md)">
+            <div style="display:flex;align-items:center;gap:var(--sp-3)">
+              <div class="live-dot"></div>
+              <span style="font-weight:700;color:var(--secondary-dark)">Simulation Running</span>
+              <span id="simTick" class="badge badge-secondary">Tick: 0</span>
+            </div>
+            <div class="caption text-muted" style="margin-top:6px">
+              Queue data is auto-updating every 2 seconds. Open other tabs to see live changes.
+            </div>
+          </div>
+        </div>
+
+        <!-- Live sim preview -->
+        <div class="h3" style="margin-bottom:var(--sp-4)">Live Preview</div>
+        <div id="simPreviewGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-4)">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script src="js/analytics.js"></script>
+<script>
+  // ══════════════════════════════════════════════════
+  //  LOGIN LOGIC
+  // ══════════════════════════════════════════════════
+
+  // Theme toggles
+  document.getElementById('loginThemeToggle').addEventListener('click', () => SVQTheme.toggle());
+  document.getElementById('dashThemeToggle').addEventListener('click', () => {
+    const t = SVQTheme.toggle();
+    document.getElementById('dashThemeToggle').textContent = t === 'dark' ? '🌙' : '☀️';
+  });
+
+  // Show password toggle
+  document.getElementById('togglePass').addEventListener('click', function() {
+    const input = document.getElementById('adminPassword');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    this.textContent = input.type === 'password' ? '👁️' : '🔒';
+  });
+
+  // Login form
+  document.getElementById('loginForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const pass = document.getElementById('adminPassword').value;
+
+    // Show loader
+    document.getElementById('loginBtnText').classList.add('hidden');
+    document.getElementById('loginBtnLoader').classList.remove('hidden');
+    document.getElementById('loginBtn').disabled = true;
+
+    await new Promise(r => setTimeout(r, 600));
+
+    if (QM.adminLogin(pass)) {
+      document.getElementById('loginApp').style.display = 'none';
+      const dash = document.getElementById('dashboardApp');
+      dash.style.display = 'flex';
+      dash.classList.add('visible');
+      initDashboard();
+      SVQToast.success('Welcome back, Admin! 👋', 3000);
+    } else {
+      document.getElementById('loginError').classList.remove('hidden');
+      document.getElementById('loginBtnText').classList.remove('hidden');
+      document.getElementById('loginBtnLoader').classList.add('hidden');
+      document.getElementById('loginBtn').disabled = false;
+      SVQNotifications.playBeep('alert');
+    }
+  });
+
+  // Auto-login if session exists
+  if (QM.isAdmin()) {
+    document.getElementById('loginApp').style.display = 'none';
+    const dash = document.getElementById('dashboardApp');
+    dash.style.display = 'flex';
+    dash.classList.add('visible');
+    initDashboard();
+  }
+
+  // Logout
+  document.getElementById('logoutBtn').addEventListener('click', function() {
+    QM.adminLogout();
+    document.getElementById('dashboardApp').style.display = 'none';
+    document.getElementById('loginApp').style.display = 'flex';
+    SVQToast.info('Signed out.', 2000);
+  });
+
+  // ══════════════════════════════════════════════════
+  //  DASHBOARD LOGIC
+  // ══════════════════════════════════════════════════
+
+  let currentView  = 'overview';
+  let refreshTimer = null;
+
+  function initDashboard() {
+    renderOverview();
+    renderAllQueueViews();
+    startAutoRefresh();
+
+    // Wire simulation controls
+    if (typeof wireSimulator === 'function') wireSimulator();
+    if (typeof wireQuickDemo === 'function') wireQuickDemo();
+
+    // Sidebar nav
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', function() {
+        switchView(this.dataset.view);
+      });
+    });
+
+    // Subscribe to real-time
+    QM.subscribe(() => {
+      renderOverview();
+      renderAllQueueViews();
+      updateSidebarBadges();
+    });
+
+    document.getElementById('refreshAllBtn').addEventListener('click', () => {
+      renderOverview();
+      renderAllQueueViews();
+      SVQToast.info('Refreshed!', 1000);
+    });
+  }
+
+  // ── View Switcher ─────────────────────────────────
+  function switchView(viewName) {
+    currentView = viewName;
+    document.querySelectorAll('#dashMain > div').forEach(el => el.classList.add('hidden'));
+    const target = document.getElementById('view-' + viewName);
+    if (target) target.classList.remove('hidden');
+
+    document.querySelectorAll('[data-view]').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === viewName);
+    });
+
+    if (viewName === 'analytics') {
+      setTimeout(renderAnalyticsView, 150);
+    } else if (viewName === 'simulate') {
+      setTimeout(renderSimPreview, 50);
+    }
+  }
+
+  // ── Overview Render ───────────────────────────────
+  function renderOverview() {
+    const queues = QM.getQueues();
+    let totalWaiting = 0, totalServed = 0, totalSkipped = 0;
+
+    Object.keys(queues).forEach(id => {
+      const s = QM.getStats(id);
+      totalWaiting  += s.waiting;
+      totalServed   += s.served;
+      totalSkipped  += s.skipped;
+    });
+
+    const noShowRate = (totalServed + totalSkipped) > 0
+      ? Math.round(totalSkipped / (totalServed + totalSkipped) * 100) : 0;
+
+    // Global stats
+    const statsGrid = document.getElementById('globalStatsGrid');
+    statsGrid.innerHTML = `
+      ${statCard('👥', totalWaiting, 'Waiting Now', 'primary')}
+      ${statCard('✅', totalServed, 'Total Served', 'secondary')}
+      ${statCard('⏭️', totalSkipped, 'Skipped', 'warning')}
+      ${statCard('📊', noShowRate + '%', 'No-Show Rate', 'danger')}
+    `;
+
+    // All counters summary
+    const summaryEl = document.getElementById('allCountersSummary');
+    summaryEl.innerHTML = '';
+    Object.entries(queues).forEach(([id, counter]) => {
+      const stats = QM.getStats(id);
+      const card  = document.createElement('div');
+      card.className = 'card';
+      card.style.cursor = 'pointer';
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap">
+          <div style="font-size:2rem">${counter.icon}</div>
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap">
+              <span class="h4">${counter.name}</span>
+              <span class="badge ${counter.status === 'active' ? 'badge-success' : 'badge-warning'}">
+                <span class="dot ${counter.status === 'active' ? 'pulse' : ''}"></span>
+                ${counter.status}
+              </span>
+            </div>
+            <div class="caption text-muted">${counter.department}</div>
+          </div>
+          <div style="display:flex;gap:var(--sp-6)">
+            <div style="text-align:center">
+              <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--primary)">${stats.waiting}</div>
+              <div class="caption text-muted">Waiting</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--secondary-dark)">${counter.currentServing || '–'}</div>
+              <div class="caption text-muted">Serving</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--text-primary)">${stats.served}</div>
+              <div class="caption text-muted">Done</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:var(--sp-3)">
+            <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();callNextFor('${id}')">
+              ▶ Call Next
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();switchView('queue-${id}')">
+              Manage
+            </button>
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => switchView(`queue-${id}`));
+      summaryEl.appendChild(card);
+    });
+  }
+
+  function statCard(icon, value, label, color) {
+    const colors = {
+      primary: 'var(--primary)', secondary: 'var(--secondary-dark)',
+      warning: 'var(--warning)', danger: 'var(--danger)'
+    };
+    return `
+      <div class="stat-card">
+        <div class="stat-icon">${icon}</div>
+        <div class="stat-value" style="color:${colors[color] || 'var(--primary)'}">${value}</div>
+        <div class="stat-label">${label}</div>
+      </div>`;
+  }
+
+  // ── Queue View Render (per counter) ──────────────
+  function renderAllQueueViews() {
+    const queues = QM.getQueues();
+    Object.entries(queues).forEach(([id, counter]) => {
+      renderQueueView(id, counter);
+    });
+    updateSidebarBadges();
+  }
+
+  function renderQueueView(counterId, counter) {
+    const viewEl = document.getElementById('view-queue-' + counterId);
+    if (!viewEl) return;
+
+    const stats      = QM.getStats(counterId);
+    const entries    = counter.entries.sort((a, b) => a.token - b.token);
+    const waiting    = entries.filter(e => e.status === 'waiting');
+    const serving    = entries.find(e => e.status === 'serving');
+    const done       = entries.filter(e => e.status === 'served' || e.status === 'skipped');
+    const joinUrl    = SVQUtils.joinUrl(counterId);
+    const displayUrl = SVQUtils.displayUrl(counterId);
+
+    viewEl.innerHTML = `
+      <div class="dash-section-header">
+        <div style="display:flex;align-items:center;gap:var(--sp-4)">
+          <div style="font-size:2rem">${counter.icon}</div>
+          <div>
+            <h1 class="h2">${counter.name}</h1>
+            <p class="body-sm text-muted">${counter.department}</p>
+          </div>
+          <span class="badge ${counter.status === 'active' ? 'badge-success' : 'badge-warning'}">
+            <span class="dot ${counter.status === 'active' ? 'pulse' : ''}"></span>
+            ${counter.status}
+          </span>
+        </div>
+        <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap">
+          <a href="${displayUrl}" target="_blank" class="btn btn-ghost btn-sm" style="text-decoration:none">📺 Display</a>
+        </div>
+      </div>
+
+      <!-- Stats row -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--sp-4);margin-bottom:var(--sp-6)">
+        <div class="stat-card">
+          <div class="stat-icon">🎯</div>
+          <div class="stat-value">${counter.currentServing ? SVQUtils.formatToken(counter.currentServing) : '—'}</div>
+          <div class="stat-label">Now Serving</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⏳</div>
+          <div class="stat-value" style="color:var(--primary)">${stats.waiting}</div>
+          <div class="stat-label">Waiting</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">✅</div>
+          <div class="stat-value" style="color:var(--secondary-dark)">${stats.served}</div>
+          <div class="stat-label">Served</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⏱️</div>
+          <div class="stat-value">${SVQUtils.formatWait(counter.avgWaitMinutes)}</div>
+          <div class="stat-label">Avg Wait</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⏭️</div>
+          <div class="stat-value" style="color:var(--warning)">${stats.skipped}</div>
+          <div class="stat-label">Skipped</div>
+        </div>
+      </div>
+
+      <!-- QR Section -->
+      <div class="qr-mgmt-section">
+        <div class="qr-frame">
+          <div id="admin-qr-${counterId}" style="width:120px;height:120px"></div>
+        </div>
+        <div style="flex:1">
+          <div class="h4" style="margin-bottom:var(--sp-2)">Counter QR Code</div>
+          <div class="body-sm text-muted" style="margin-bottom:var(--sp-3)">
+            Display this QR at your counter. Visitors scan to join the queue.
+          </div>
+          <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" onclick="window.open('${joinUrl}','_blank')">
+              📱 Preview Join Page
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="copyToClipboard('${joinUrl}')">
+              📋 Copy Link
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="counter-mgmt-card">
+        <div class="counter-mgmt-header">
+          <div class="counter-mgmt-title">
+            <div class="counter-mgmt-icon">${counter.icon}</div>
+            <div class="counter-mgmt-info">
+              <h3>Queue Controls</h3>
+              <div class="caption text-muted">${stats.waiting} people waiting · ${stats.served} served</div>
+            </div>
+          </div>
+        </div>
+        <div class="counter-mgmt-body">
+          <div class="ctrl-row">
+            <button class="btn btn-duo" onclick="callNextFor('${counterId}')" ${stats.waiting === 0 && !serving ? 'disabled' : ''}>
+              ▶ Call Next
+            </button>
+            <button class="btn btn-danger btn-sm" onclick="markNoShowFor('${counterId}')" ${!serving ? 'disabled' : ''}>
+              ⏭️ No-Show / Skip
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="togglePauseFor('${counterId}')">
+              ${counter.status === 'paused' ? '▶ Resume Queue' : '⏸ Pause Queue'}
+            </button>
+            <button class="btn btn-ghost btn-sm" onclick="confirmReset('${counterId}')">
+              🔄 Reset Queue
+            </button>
+          </div>
+
+          <!-- Currently Serving banner -->
+          ${serving ? `
+          <div class="notification-banner secondary" style="margin-bottom:var(--sp-5)">
+            <span class="notif-icon">🎯</span>
+            <div>
+              <div class="notif-title">Now Serving: Token ${SVQUtils.formatToken(serving.token)}</div>
+              <div class="notif-text">
+                ${serving.name} — joined ${SVQUtils.timeAgo(serving.joinTime)}
+                ${serving.deadline ? ` · Auto-skip in ${Math.max(0, Math.ceil((serving.deadline - Date.now()) / 1000))}s` : ''}
+              </div>
+            </div>
+          </div>` : ''}
+
+          <!-- Queue entries tabs -->
+          <div class="tab-bar" style="margin-bottom:var(--sp-4)">
+            <button class="tab-btn active" onclick="showTab('${counterId}','waiting',this)">
+              Waiting (${waiting.length})
+            </button>
+            <button class="tab-btn" onclick="showTab('${counterId}','done',this)">
+              History (${done.length})
+            </button>
+          </div>
+
+          <!-- Waiting list -->
+          <div id="tab-waiting-${counterId}" class="admin-queue-list">
+            ${waiting.length === 0
+              ? '<div style="text-align:center;padding:var(--sp-6);color:var(--text-muted);font-size:0.9rem">No one waiting 🎉</div>'
+              : waiting.map((e, idx) => adminEntryRow(e, idx)).join('')
+            }
+          </div>
+
+          <!-- Done list -->
+          <div id="tab-done-${counterId}" class="admin-queue-list hidden">
+            ${done.length === 0
+              ? '<div style="text-align:center;padding:var(--sp-6);color:var(--text-muted);font-size:0.9rem">No history yet</div>'
+              : done.slice().reverse().map(e => adminDoneRow(e)).join('')
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Render admin QR
+    setTimeout(() => SVQQr.render(`admin-qr-${counterId}`, joinUrl, 120), 50);
+  }
+
+  function adminEntryRow(entry, idx) {
+    return `
+      <div class="admin-entry ${entry.status}">
+        <div class="admin-token">${SVQUtils.formatToken(entry.token)}</div>
+        <div class="admin-name">${entry.name}</div>
+        <div class="admin-time">${SVQUtils.timeAgo(entry.joinTime)}</div>
+        <div class="admin-entry-status">
+          <span class="badge ${entry.status === 'serving' ? 'badge-secondary' : 'badge-primary'}">
+            ${entry.status === 'serving' ? '🎯 Serving' : `#${idx + 1}`}
+          </span>
+        </div>
+      </div>`;
+  }
+
+  function adminDoneRow(entry) {
+    return `
+      <div class="admin-entry ${entry.status}">
+        <div class="admin-token" style="color:${entry.status === 'served' ? 'var(--success)' : 'var(--danger)'}">
+          ${SVQUtils.formatToken(entry.token)}
+        </div>
+        <div class="admin-name">${entry.name}</div>
+        <div class="admin-time">${SVQUtils.timeAgo(entry.joinTime)}</div>
+        <div class="admin-entry-status">
+          <span class="badge ${entry.status === 'served' ? 'badge-success' : 'badge-danger'}">
+            ${entry.status === 'served' ? '✅ Served' : '⏭️ Skipped'}
+          </span>
+        </div>
+      </div>`;
+  }
+
+  // ── Tab switcher ──────────────────────────────────
+  function showTab(counterId, tab, btn) {
+    const tabs = ['waiting', 'done'];
+    tabs.forEach(t => {
+      const el = document.getElementById(`tab-${t}-${counterId}`);
+      if (el) el.classList.toggle('hidden', t !== tab);
+    });
+    btn.closest('.tab-bar').querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  // ── Admin Actions ─────────────────────────────────
+  function callNextFor(counterId) {
+    const counter = QM.getQueue(counterId);
+    const result  = QM.callNext(counterId);
+    if (result) {
+      SVQToast.success(`▶ Called Token #${SVQUtils.formatToken(result.token)} — ${result.name}`, 4000);
+      SVQNotifications.playBeep('ready');
+    } else {
+      SVQToast.info('Queue is empty — no one to call.', 3000);
+    }
+    renderOverview();
+    renderAllQueueViews();
+  }
+
+  function markNoShowFor(counterId) {
+    QM.markNoShow(counterId);
+    SVQToast.warning('⏭️ Marked as no-show. Next person called.', 3000);
+    renderOverview();
+    renderAllQueueViews();
+  }
+
+  function togglePauseFor(counterId) {
+    const newStatus = QM.togglePause(counterId);
+    SVQToast.info(`Queue ${newStatus === 'paused' ? '⏸️ paused' : '▶️ resumed'}.`, 2500);
+    renderOverview();
+    renderAllQueueViews();
+  }
+
+  function confirmReset(counterId) {
+    const counter = QM.getQueue(counterId);
+    if (!confirm(`Reset ${counter.name}? This will clear all queue entries.`)) return;
+    QM.closeQueue(counterId);
+    SVQToast.success('Queue reset.', 2000);
+    renderOverview();
+    renderAllQueueViews();
+  }
+
+  function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => {
+      SVQToast.success('Link copied to clipboard!', 2000);
+    }).catch(() => {
+      SVQToast.info('Copy: ' + text, 5000);
+    });
+  }
+
+  // ── Sidebar badges ────────────────────────────────
+  function updateSidebarBadges() {
+    const queues = QM.getQueues();
+    Object.keys(queues).forEach(id => {
+      const badge = document.getElementById(`sb-badge-${id}`);
+      if (!badge) return;
+      const stats = QM.getStats(id);
+      badge.textContent = stats.waiting;
+      badge.className   = 'si-badge' + (stats.waiting > 3 ? ' warning' : '');
+    });
+  }
+
+  // ── Auto-refresh ──────────────────────────────────
+  function startAutoRefresh() {
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => {
+      if (currentView === 'overview')       renderOverview();
+      else if (currentView === 'analytics') renderAnalyticsView();
+      else if (currentView === 'simulate')  renderSimPreview();
+      else renderAllQueueViews();
+      updateSidebarBadges();
+    }, 3000);
+  }
+
+  // ── Analytics View ────────────────────────────────
+  function renderAnalyticsView() {
+    const sel = document.getElementById('analyticsCounter');
+    const cid = sel ? sel.value : 'opd-1';
+    if (typeof SVQAnalytics !== 'undefined') {
+      SVQAnalytics.render('analyticsContent', cid);
+    }
+  }
+
+  // ── Simulation Preview ────────────────────────────
+  function renderSimPreview() {
+    const grid = document.getElementById('simPreviewGrid');
+    if (!grid) return;
+    const queues = QM.getQueues();
+    grid.innerHTML = '';
+    Object.entries(queues).forEach(([id, counter]) => {
+      const stats = QM.getStats(id);
+      const div   = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <div style="display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4)">
+          <span style="font-size:1.6rem">${counter.icon}</span>
+          <div>
+            <div class="h4">${counter.name}</div>
+            <span class="badge ${counter.status === 'active' ? 'badge-success' : 'badge-warning'}">
+              <span class="dot pulse"></span>${counter.status}
+            </span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)">
+          <div style="text-align:center;padding:var(--sp-3);background:var(--primary-subtle);border-radius:var(--r-md)">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--primary)">${stats.waiting}</div>
+            <div class="caption text-muted">Waiting</div>
+          </div>
+          <div style="text-align:center;padding:var(--sp-3);background:var(--secondary-subtle);border-radius:var(--r-md)">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--secondary-dark)">${stats.served}</div>
+            <div class="caption text-muted">Served</div>
+          </div>
+          <div style="text-align:center;padding:var(--sp-3);background:var(--bg);border-radius:var(--r-md)">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem">${counter.currentServing || '—'}</div>
+            <div class="caption text-muted">Serving</div>
+          </div>
+          <div style="text-align:center;padding:var(--sp-3);background:var(--bg);border-radius:var(--r-md)">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--warning)">${stats.skipped}</div>
+            <div class="caption text-muted">Skipped</div>
+          </div>
+        </div>`;
+      grid.appendChild(div);
+    });
+  }
+
+  // ── Simulation Engine Wiring ──────────────────────
+  function wireSimulator() {
+    const startBtn  = document.getElementById('startSimBtn');
+    const stopBtn   = document.getElementById('stopSimBtn');
+    const resetBtn  = document.getElementById('resetSimBtn');
+    const simStatus = document.getElementById('simStatus');
+    const simTick   = document.getElementById('simTick');
+    if (!startBtn || typeof SVQSimulator === 'undefined') return;
+
+    startBtn.addEventListener('click', () => {
+      SVQSimulator.start((tick) => {
+        simStatus.classList.remove('hidden');
+        if (simTick) simTick.textContent = `Tick: ${tick}`;
+        renderOverview();
+        renderSimPreview();
+        updateSidebarBadges();
+      });
+      startBtn.disabled = true;
+      stopBtn.disabled  = false;
+      SVQToast.success('🎮 Simulation started! Watch the queues fill up.', 3000);
+    });
+
+    stopBtn.addEventListener('click', () => {
+      SVQSimulator.stop();
+      startBtn.disabled = false;
+      stopBtn.disabled  = true;
+      simStatus.classList.add('hidden');
+      SVQToast.info('⏹ Simulation stopped.', 2000);
+    });
+
+    resetBtn.addEventListener('click', () => {
+      SVQSimulator.stop();
+      ['opd-1', 'admin-1', 'print-1'].forEach(id => QM.closeQueue(id));
+      startBtn.disabled = false;
+      stopBtn.disabled  = true;
+      simStatus.classList.add('hidden');
+      renderOverview();
+      renderAllQueueViews();
+      updateSidebarBadges();
+      SVQToast.success('🔄 All queues reset.', 2000);
+    });
+  }
+
+  // ── Quick Demo button (overview) ──────────────────
+  function wireQuickDemo() {
+    const qsb = document.getElementById('quickSimBtn');
+    if (!qsb || typeof SVQSimulator === 'undefined') return;
+    qsb.addEventListener('click', function() {
+      if (SVQSimulator.isRunning()) {
+        SVQSimulator.stop();
+        SVQToast.info('Demo stopped.', 1500);
+        qsb.textContent = '🎮 Quick Demo';
+        qsb.className   = 'btn btn-secondary btn-sm';
+        return;
+      }
+      SVQSimulator.start((tick) => {
+        renderOverview();
+        updateSidebarBadges();
+      });
+      SVQToast.success('🎮 Quick Demo running — queues are filling up!', 3000);
+      qsb.textContent = '⏹ Stop Demo';
+      qsb.className   = 'btn btn-danger btn-sm';
+    });
+  }
+
+  // Setup complete
+</script>
+
+</body>
+</html>

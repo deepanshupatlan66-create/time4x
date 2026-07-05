@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Virtual Queue — Skip the Line, Not the Care</title>
+  <meta name="description" content="Smart Virtual Queue eliminates physical waiting lines in hospitals and offices using QR-based virtual queuing. Join a queue instantly from your phone." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6C63FF" />
+  <!-- QR Code Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <style>
+    /* ── Page-specific styles ── */
+    .feature-icon {
+      width: 56px; height: 56px;
+      border-radius: var(--r-lg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      margin-bottom: var(--sp-4);
+    }
+    .feature-icon.violet { background: var(--primary-subtle); }
+    .feature-icon.teal   { background: var(--secondary-subtle); }
+    .feature-icon.mixed  { background: linear-gradient(135deg, var(--primary-subtle), var(--secondary-subtle)); }
+
+    .counters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: var(--sp-6);
+      margin-top: var(--sp-8);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      padding: 8px 18px;
+      background: var(--primary-subtle);
+      border: 1px solid var(--primary-border);
+      border-radius: var(--r-full);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--primary);
+      margin-bottom: var(--sp-6);
+      font-family: var(--font-heading);
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: var(--sp-6);
+    }
+
+    .feature-card {
+      padding: var(--sp-8);
+      border-radius: var(--r-xl);
+    }
+
+    .feature-card h3 {
+      font-family: var(--font-heading);
+      font-size: 1.125rem;
+      font-weight: 700;
+      margin-bottom: var(--sp-2);
+    }
+
+    .feature-card p {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    .how-it-works {
+      background: var(--surface);
+      border-radius: var(--r-2xl);
+      padding: var(--sp-12);
+      border: 1px solid var(--border);
+    }
+
+    .footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: var(--sp-10) 0;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .scan-instruction {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: var(--sp-4) var(--sp-5);
+      background: var(--secondary-subtle);
+      border: 1px solid var(--secondary-border);
+      border-radius: var(--r-md);
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .scan-instruction .icon { font-size: 1.4rem; }
+
+    @media (max-width: 768px) {
+      .how-it-works { padding: var(--sp-8) var(--sp-6); }
+      .how-it-works-inner { grid-template-columns: 1fr !important; gap: var(--sp-8) !important; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════
+     NAVBAR
+══════════════════════════════ -->
+<nav class="navbar">
+  <div class="container">
+    <div class="navbar-inner">
+      <a href="index.html" class="logo">
+        <div class="logo-icon">🏥</div>
+        <span>Smart<span class="text-gradient">VQ</span></span>
+      </a>
+      <div class="nav-actions">
+        <a href="poster.html" class="btn btn-ghost btn-sm">🖨️ Poster</a>
+        <a href="display.html?counter=opd-1" class="btn btn-ghost btn-sm">📺 Display</a>
+        <a href="admin.html" class="btn btn-outline btn-sm">🔐 Admin</a>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme" title="Toggle dark/light mode"></button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════
+     HERO SECTION
+══════════════════════════════ -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-orb hero-orb-1"></div>
+  <div class="hero-orb hero-orb-2"></div>
+
+  <div class="container" style="text-align:center; position:relative; z-index:1;">
+    <div class="hero-badge animate-in">
+      <div class="live-dot"></div>
+      Real-time Virtual Queuing
+    </div>
+
+    <h1 class="display-2 animate-in animate-in-delay-1" style="margin-bottom:var(--sp-5)">
+      Skip the Line,<br/>
+      <span class="text-gradient">Not the Care</span>
+    </h1>
+
+    <p class="body-lg animate-in animate-in-delay-2" style="color:var(--text-secondary);max-width:580px;margin:0 auto var(--sp-8)">
+      Eliminate physical waiting lines in hospitals, offices &amp; counters.
+      Scan a QR code, join the queue from your phone, get notified when it's your turn.
+    </p>
+
+    <div class="flex flex-center gap-4 animate-in animate-in-delay-3" style="flex-wrap:wrap">
+      <a href="#counters" class="btn btn-duo btn-lg">📱 Scan to Join Queue</a>
+      <a href="admin.html" class="btn btn-outline btn-lg">⚙️ Admin Panel</a>
+    </div>
+
+    <!-- Stats row -->
+    <div class="flex flex-center gap-8 animate-in animate-in-delay-3"
+         style="margin-top:var(--sp-12);flex-wrap:wrap">
+      <div style="text-align:center">
+        <div class="h2 text-gradient">3</div>
+        <div class="caption text-muted" style="letter-spacing:.08em;text-transform:uppercase">Active Counters</div>
+      </div>
+      <div style="width:1px;height:40px;background:var(--border)"></div>
+      <div style="text-align:center">
+        <div class="h2 text-gradient">~3 min</div>
+        <div class="caption text-muted" style="letter-spacing:.08em;text-transform:uppercase">Avg Wait Time</div>
+      </div>
+      <div style="width:1px;height:40px;background:var(--border)"></div>
+      <div style="text-align:center">
+        <div class="h2 text-gradient">0</div>
+        <div class="caption text-muted" style="letter-spacing:.08em;text-transform:uppercase">Physical Lines</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════
+     QR COUNTERS SECTION
+══════════════════════════════ -->
+<section class="section-sm" id="counters" style="padding-bottom:var(--sp-20)">
+  <div class="container">
+    <div style="text-align:center;margin-bottom:var(--sp-4)">
+      <span class="label" style="color:var(--primary)">Available Counters</span>
+      <h2 class="section-title mt-2">Scan &amp; Join Instantly</h2>
+      <p class="section-subtitle" style="margin:0 auto var(--sp-4)">
+        Each counter has a unique QR code. Scan with your phone camera — no app required.
+      </p>
+    </div>
+
+    <div class="scan-instruction" style="max-width:560px;margin:0 auto var(--sp-8)">
+      <span class="icon">📷</span>
+      <div>
+        <strong>How to scan:</strong> Open your phone camera and point it at any QR code below.
+        A link will appear — tap it to join the queue.
+      </div>
+    </div>
+
+    <!-- QR Counter Cards -->
+    <div class="counters-grid" id="countersGrid">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════
+     FEATURES SECTION
+══════════════════════════════ -->
+<section class="section" style="background:var(--surface)">
+  <div class="container">
+    <div style="text-align:center;margin-bottom:var(--sp-12)">
+      <span class="label" style="color:var(--secondary-dark)">Why SmartVQ</span>
+      <h2 class="section-title mt-2">Everything you need to <span class="text-gradient">modernize</span> your queue</h2>
+    </div>
+
+    <div class="features-grid">
+      <div class="card feature-card animate-in">
+        <div class="feature-icon violet">📱</div>
+        <h3>No App Install</h3>
+        <p>Works entirely in the browser. Patients scan a QR code and instantly join the queue — zero downloads required.</p>
+      </div>
+
+      <div class="card feature-card animate-in animate-in-delay-1">
+        <div class="feature-icon teal">⚡</div>
+        <h3>Real-Time Updates</h3>
+        <p>Queue status refreshes automatically every few seconds. No manual reload needed — always shows current state.</p>
+      </div>
+
+      <div class="card feature-card animate-in animate-in-delay-2">
+        <div class="feature-icon mixed">🔔</div>
+        <h3>Smart Notifications</h3>
+        <p>Get alerted when you're 3 positions away and again when it's your exact turn — even if the tab is in background.</p>
+      </div>
+
+      <div class="card feature-card animate-in">
+        <div class="feature-icon violet">⏭️</div>
+        <h3>Auto-Skip System</h3>
+        <p>No-shows are automatically detected and skipped after a 30-second grace period, keeping the queue moving efficiently.</p>
+      </div>
+
+      <div class="card feature-card animate-in animate-in-delay-1">
+        <div class="feature-icon teal">🛡️</div>
+        <h3>Privacy First</h3>
+        <p>Only first names and temporary tokens stored. No personal data, no tracking. Session auto-cleared after service.</p>
+      </div>
+
+      <div class="card feature-card animate-in animate-in-delay-2">
+        <div class="feature-icon mixed">📊</div>
+        <h3>Admin Dashboard</h3>
+        <p>Staff get a live view of the queue with controls to call next, mark no-shows, pause queues, and view stats.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════
+     HOW IT WORKS
+══════════════════════════════ -->
+<section class="section">
+  <div class="container container-md">
+    <div class="how-it-works">
+      <div style="text-align:center;margin-bottom:var(--sp-10)">
+        <span class="label" style="color:var(--primary)">Simple Process</span>
+        <h2 class="section-title mt-2">How It Works</h2>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-12)" class="how-it-works-inner">
+        <!-- For Patients -->
+        <div>
+          <div class="badge badge-primary" style="margin-bottom:var(--sp-5)">For Patients / Visitors</div>
+          <div class="steps">
+            <div class="step-item">
+              <div class="step-number">1</div>
+              <div class="step-content">
+                <div class="step-title">Scan the QR Code</div>
+                <div class="step-desc">Use your phone camera to scan the QR code at the counter or entrance.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">2</div>
+              <div class="step-content">
+                <div class="step-title">Enter Your Name</div>
+                <div class="step-desc">Just your first name — no registration, no personal details required.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">3</div>
+              <div class="step-content">
+                <div class="step-title">Get Your Token</div>
+                <div class="step-desc">Receive a queue number and estimated wait time instantly.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">4</div>
+              <div class="step-content">
+                <div class="step-title">Relax &amp; Get Notified</div>
+                <div class="step-desc">Wait anywhere — get browser alerts when your turn approaches.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- For Staff -->
+        <div>
+          <div class="badge badge-secondary" style="margin-bottom:var(--sp-5)">For Staff / Admins</div>
+          <div class="steps">
+            <div class="step-item">
+              <div class="step-number">1</div>
+              <div class="step-content">
+                <div class="step-title">Display QR Code</div>
+                <div class="step-desc">Print the QR poster or display it on a screen at the counter.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">2</div>
+              <div class="step-content">
+                <div class="step-title">Open Admin Panel</div>
+                <div class="step-desc">Login to the admin dashboard to see the live queue.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">3</div>
+              <div class="step-content">
+                <div class="step-title">Call Next Customer</div>
+                <div class="step-desc">Tap "Call Next" and the system notifies the next person automatically.</div>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">4</div>
+              <div class="step-content">
+                <div class="step-title">View Live Stats</div>
+                <div class="step-desc">Monitor waiting count, avg time, no-show rate in real time.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile: steps stack vertically automatically via flex-col on small screens -->
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════
+     CTA SECTION
+══════════════════════════════ -->
+<section class="section-sm" style="padding-bottom:var(--sp-20)">
+  <div class="container" style="text-align:center">
+    <div class="card card-duo" style="max-width:700px;margin:0 auto;padding:var(--sp-12);border-radius:var(--r-2xl)">
+      <div style="font-size:3rem;margin-bottom:var(--sp-4)">🚀</div>
+      <h2 class="h1" style="color:white;margin-bottom:var(--sp-4)">Ready to modernize your queue?</h2>
+      <p style="color:rgba(255,255,255,0.8);font-size:1.05rem;margin-bottom:var(--sp-8)">
+        Start by scanning one of the QR codes above, or open the admin panel to manage queues.
+      </p>
+      <div class="flex flex-center gap-4" style="flex-wrap:wrap">
+        <a href="#counters" class="btn btn-lg"
+           style="background:rgba(255,255,255,0.2);color:white;border:2px solid rgba(255,255,255,0.4);backdrop-filter:blur(10px)">
+          📱 Scan to Join
+        </a>
+        <a href="admin.html" class="btn btn-lg"
+           style="background:white;color:var(--primary)">
+          ⚙️ Admin Panel
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════
+     FOOTER
+══════════════════════════════ -->
+<footer class="footer">
+  <div class="container">
+    <div class="logo" style="justify-content:center;margin-bottom:var(--sp-3)">
+      <div class="logo-icon" style="width:32px;height:32px;font-size:1rem">🏥</div>
+      <span style="font-family:var(--font-heading);font-weight:800;font-size:1rem">
+        Smart<span class="text-gradient">VQ</span>
+      </span>
+    </div>
+    <p style="margin-bottom:var(--sp-2)">Smart Virtual Queue — eliminating physical lines, one QR code at a time.</p>
+    <p style="font-size:0.8rem">
+      Demo Admin Login: password <code style="background:var(--primary-subtle);padding:2px 8px;border-radius:4px;color:var(--primary)">admin123</code>
+    </p>
+    <div style="margin-top:var(--sp-4);display:flex;gap:var(--sp-4);justify-content:center;flex-wrap:wrap">
+      <a href="display.html?counter=opd-1" style="color:var(--text-muted);font-size:0.85rem">📺 Public Display</a>
+      <a href="admin.html"                 style="color:var(--text-muted);font-size:0.85rem">🔐 Admin</a>
+    </div>
+  </div>
+</footer>
+
+<!-- Scripts -->
+<script src="js/app.js"></script>
+<script>
+  // ── Theme Toggle ───────────────────────────────────────
+  const themeBtn = document.getElementById('themeToggle');
+  themeBtn.addEventListener('click', () => {
+    const theme = SVQTheme.toggle();
+    SVQToast.info(theme === 'dark' ? '🌙 Dark mode' : '☀️ Light mode', 1500);
+  });
+
+  // ── Render Counter QR Cards ────────────────────────────
+  function renderCounters() {
+    const queues = QM.getQueues();
+    const grid   = document.getElementById('countersGrid');
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    Object.entries(queues).forEach(([id, counter]) => {
+      const stats  = QM.getStats(id);
+      const joinUrl = SVQUtils.joinUrl(id);
+      const dispUrl = SVQUtils.displayUrl(id);
+
+      const card = document.createElement('div');
+      card.className = 'qr-card animate-in';
+      card.innerHTML = `
+        <!-- Status badge -->
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%">
+          <span class="badge ${counter.status === 'active' ? 'badge-success' : 'badge-warning'}">
+            <span class="dot ${counter.status === 'active' ? 'pulse' : ''}"></span>
+            ${counter.status === 'active' ? 'Active' : counter.status === 'paused' ? 'Paused' : 'Closed'}
+          </span>
+          <span style="font-size:1.6rem">${counter.icon}</span>
+        </div>
+
+        <!-- QR Code -->
+        <div class="qr-frame">
+          <div id="qr-${id}"></div>
+        </div>
+
+        <!-- Counter info -->
+        <div style="text-align:center;width:100%">
+          <div class="qr-counter-name">${counter.name}</div>
+          <div class="qr-department">${counter.department}</div>
+        </div>
+
+        <!-- Stats row -->
+        <div style="display:flex;gap:var(--sp-4);width:100%;justify-content:center">
+          <div style="text-align:center">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--primary)">${stats.waiting}</div>
+            <div class="caption text-muted">Waiting</div>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div style="text-align:center">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--secondary-dark)">${counter.avgWaitMinutes}</div>
+            <div class="caption text-muted">Avg Min</div>
+          </div>
+          <div style="width:1px;background:var(--border)"></div>
+          <div style="text-align:center">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:1.5rem;color:var(--text-primary)">${counter.currentServing || '–'}</div>
+            <div class="caption text-muted">Serving</div>
+          </div>
+        </div>
+
+        <!-- Action buttons -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);width:100%">
+          <a href="join.html?counter=${id}" class="btn btn-primary btn-sm" style="text-decoration:none">📱 Join Queue</a>
+          <a href="${dispUrl}" class="btn btn-outline btn-sm" style="text-decoration:none">📺 Display</a>
+        </div>
+      `;
+      grid.appendChild(card);
+
+      // Render QR after DOM insertion
+      setTimeout(() => SVQQr.render(`qr-${id}`, joinUrl, 180), 50);
+    });
+  }
+
+  // ── Service Worker ─────────────────────────────────────
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // ── Auto-refresh counters ──────────────────────────────
+  renderCounters();
+  setInterval(renderCounters, 5000);
+
+  // ── Subscribe to real-time changes ────────────────────
+  QM.subscribe(() => renderCounters());
+
+  // ── Fix @media in template string ─────────────────────
+  // (browser ignores literal @media inside HTML — already handled by CSS)
+</script>
+</body>
+</html>
