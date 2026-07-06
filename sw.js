@@ -3,7 +3,7 @@
  * Handles background push notifications
  */
 
-const CACHE_NAME = 'svq-v1';
+const CACHE_NAME = 'svq-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -11,8 +11,9 @@ const ASSETS = [
   './status.html',
   './display.html',
   './admin.html',
-  './css/styles.css',
-  './js/app.js'
+  './styles.css',
+  './app.js',
+  './analytics.js'
 ];
 
 // Install: cache core assets
